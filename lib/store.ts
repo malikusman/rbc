@@ -37,6 +37,26 @@ export type Ticket = {
 
 type PendingTicket = { eventId: string; qty: number };
 
+export type StaffRole = "admin" | "events" | "finance" | "door";
+
+export type Broadcast = {
+  id: string;
+  template: string;
+  title: string;
+  body: string;
+  audience: string;
+  recipients: number;
+  delivered: number;
+  read: number;
+  replied: number;
+  booked: number;
+  time: string;
+  eventId?: string;
+  auto?: boolean;
+};
+
+export type CheckinMethod = "QR" | "WhatsApp" | "Manual";
+
 export type Toast = { id: string; title: string; body?: string; tone?: "ok" | "info" | "warn" };
 
 export type NewApplication = {
@@ -53,7 +73,7 @@ type State = {
   documents: KnowledgeDoc[];
   addDocument: (d: { name: string; size: string; owner: KnowledgeDoc["owner"]; by: string }) => string;
   companies: Company[];
-  sponsors: (Sponsor & { source?: "Website" | "Admin"; contact?: string; email?: string; note?: string })[];
+  sponsors: (Sponsor & { source?: "Website" | "Admin" | "Member portal"; contact?: string; email?: string; note?: string })[];
   invoices: (Invoice & { pending?: PendingTicket })[];
   tickets: Ticket[];
   extraRegistrations: Record<string, number>;
@@ -66,11 +86,23 @@ type State = {
   thread: ThreadMessage[];
   integrationStatus: Record<string, "Connected" | "Attention" | "Available">;
   autoRenew: boolean;
+  staffRole: StaffRole;
+  broadcasts: Broadcast[];
+  waAutomations: Record<string, boolean>;
+  checkinVia: Record<string, CheckinMethod>;
+  mailchimpSends: { id: string; subject: string; audience: string; recipients: number; opened: number; time: string }[];
   toasts: Toast[];
 
   addApplication: (a: NewApplication) => string;
   addCompany: (c: Partial<Company> & { name: string; tier?: TierId }) => string;
-  addSponsor: (s: { name: string; level: Sponsor["level"]; amount: number; sector: string; rm?: string; contact?: string; email?: string; note?: string; source: "Website" | "Admin" }) => string;
+  addSponsor: (s: { name: string; level: Sponsor["level"]; amount: number; sector: string; rm?: string; contact?: string; email?: string; note?: string; source: "Website" | "Admin" | "Member portal"; companyId?: string; stage?: Sponsor["stage"] }) => string;
+  setSponsorStage: (id: string, stage: Sponsor["stage"]) => void;
+  addMembership: (companyId: string, tier: TierId) => void;
+  setStaffRole: (r: StaffRole) => void;
+  sendBroadcast: (b: { template: string; title: string; body: string; audience: string; recipients: number; eventId?: string }) => string;
+  setWaAutomation: (id: string, on: boolean) => void;
+  checkIn: (attendeeId: string, via: CheckinMethod) => void;
+  sendMailchimp: (m: { subject: string; audience: string; recipients: number }) => void;
   bookEvent: (eventId: string, qty: number) => { invoiceId?: string; ticketId?: string };
   payInvoice: (invoiceId: string, method: string) => void;
   settleEInvoice: (invoiceId: string) => void;
@@ -95,6 +127,13 @@ const initialTickets: Ticket[] = [
   { id: "t-e9", eventId: "e9", qty: 2, holder: ME_MEMBER.name, code: "BCC-E9-4T6P", booked: rel(-40) },
 ];
 
+const SEED_BROADCASTS: Broadcast[] = [
+  { id: "wa1", template: "event_invite", title: "Founding members’ launch evening", body: "You’re invited to the official launch of the British Chamber of Commerce Ras Al Khaimah. Book your place:", audience: "All members & sponsors", recipients: 214, delivered: 209, read: 181, replied: 23, booked: 46, time: rel(-9, 10, 0), eventId: "e1" },
+  { id: "wa2", template: "event_reminder", title: "British business breakfast · tomorrow", body: "A reminder that the breakfast starts at 07:45 tomorrow. Your ticket is attached — show it at the door.", audience: "Booked for the breakfast", recipients: 38, delivered: 38, read: 36, replied: 4, booked: 0, time: rel(-1, 17, 0), eventId: "e2", auto: true },
+  { id: "wa3", template: "renewal_reminder", title: "Your membership renews soon", body: "Your membership renews in 30 days. Renew in one tap with Apple Pay or card:", audience: "Renewals in 30 days", recipients: 6, delivered: 6, read: 5, replied: 1, booked: 0, time: rel(-4, 9, 30) },
+  { id: "wa4", template: "sponsor_update", title: "Partner update: launch evening branding", body: "Your logo placements for the launch evening are confirmed. See the proofs in your partner portal:", audience: "Sponsors & partners", recipients: 26, delivered: 26, read: 24, replied: 7, booked: 0, time: rel(-6, 11, 0), eventId: "e1" },
+];
+
 const initial = () => ({
   documents: SEED_DOCS.map((d) => ({ ...d })),
   companies: COMPANIES.map((c) => ({ ...c })),
@@ -111,6 +150,11 @@ const initial = () => ({
   thread: SPONSOR_THREAD.map((t) => ({ ...t })),
   integrationStatus: Object.fromEntries(INTEGRATIONS.map((i) => [i.id, i.status])),
   autoRenew: true,
+  staffRole: "admin" as StaffRole,
+  broadcasts: SEED_BROADCASTS.map((b) => ({ ...b })),
+  waAutomations: { confirm: true, reminder: true, invoice: true, noshow: false } as Record<string, boolean>,
+  checkinVia: { a2: "QR", a5: "WhatsApp", a6: "QR" } as Record<string, CheckinMethod>,
+  mailchimpSends: [] as State["mailchimpSends"],
   toasts: [] as Toast[],
 });
 
@@ -191,11 +235,50 @@ export const useStore = create<State>()(
         const id = uid("s");
         set((s) => ({
           sponsors: [
-            { id, name: x.name, level: x.level, amount: x.amount, sector: x.sector, start: rel(30), end: rel(395), rm: x.rm ?? "Omar Al Shehhi", stage: "Proposal", source: x.source, contact: x.contact, email: x.email, note: x.note },
+            { id, name: x.name, level: x.level, amount: x.amount, sector: x.sector, start: rel(30), end: rel(395), rm: x.rm ?? "Omar Al Shehhi", stage: x.stage ?? "Proposal", source: x.source, contact: x.contact, email: x.email, note: x.note, companyId: x.companyId },
             ...s.sponsors,
           ],
         }));
         return id;
+      },
+
+      setSponsorStage: (id, stage) =>
+        set((s) => ({ sponsors: s.sponsors.map((x) => (x.id === id ? { ...x, stage, start: stage === "Active" && +new Date(x.start) > Date.now() ? new Date().toISOString() : x.start } : x)) })),
+
+      addMembership: (companyId, tier) =>
+        set((s) => ({
+          companies: s.companies.map((c) =>
+            c.id === companyId ? { ...c, tier, status: "Active", since: c.tier ? c.since : new Date().toISOString(), renews: rel(365), founding: c.founding ?? true } : c,
+          ),
+        })),
+
+      setStaffRole: (r) => set({ staffRole: r }),
+
+      sendBroadcast: (b) => {
+        const id = uid("wa");
+        const n = b.recipients;
+        set((s) => ({ broadcasts: [{ id, ...b, delivered: 0, read: 0, replied: 0, booked: 0, time: new Date().toISOString() }, ...s.broadcasts] }));
+        const bump = (patch: Partial<Broadcast>) => set((s) => ({ broadcasts: s.broadcasts.map((x) => (x.id === id ? { ...x, ...patch } : x)) }));
+        setTimeout(() => bump({ delivered: Math.round(n * 0.6) }), 700);
+        setTimeout(() => bump({ delivered: Math.round(n * 0.98), read: Math.round(n * 0.42) }), 1800);
+        setTimeout(() => bump({ read: Math.round(n * 0.81), replied: Math.round(n * 0.06), booked: b.eventId ? Math.round(n * 0.09) : 0 }), 3600);
+        setTimeout(() => bump({ read: Math.round(n * 0.86), replied: Math.round(n * 0.09), booked: b.eventId ? Math.round(n * 0.14) : 0 }), 6000);
+        return id;
+      },
+
+      setWaAutomation: (id, on) => set((s) => ({ waAutomations: { ...s.waAutomations, [id]: on } })),
+
+      checkIn: (attendeeId, via) =>
+        set((s) => ({
+          checkins: s.checkins.includes(attendeeId) ? s.checkins : [...s.checkins, attendeeId],
+          checkinVia: { ...s.checkinVia, [attendeeId]: via },
+        })),
+
+      sendMailchimp: (m) => {
+        const id = uid("mc");
+        set((s) => ({ mailchimpSends: [{ id, ...m, opened: 0, time: new Date().toISOString() }, ...s.mailchimpSends] }));
+        setTimeout(() => set((s) => ({ mailchimpSends: s.mailchimpSends.map((x) => (x.id === id ? { ...x, opened: Math.round(m.recipients * 0.38) } : x)) })), 2500);
+        setTimeout(() => set((s) => ({ mailchimpSends: s.mailchimpSends.map((x) => (x.id === id ? { ...x, opened: Math.round(m.recipients * 0.57) } : x)) })), 5500);
       },
 
       bookEvent: (eventId, qty) => {
@@ -273,7 +356,10 @@ export const useStore = create<State>()(
       fixIssue: (id) => set((s) => ({ fixedIssues: [...s.fixedIssues, id] })),
 
       toggleCheckin: (id) =>
-        set((s) => ({ checkins: s.checkins.includes(id) ? s.checkins.filter((c) => c !== id) : [...s.checkins, id] })),
+        set((s) => ({
+          checkins: s.checkins.includes(id) ? s.checkins.filter((c) => c !== id) : [...s.checkins, id],
+          checkinVia: s.checkins.includes(id) ? s.checkinVia : { ...s.checkinVia, [id]: "Manual" },
+        })),
 
       setKycStatus: (id, status) =>
         set((s) => ({
@@ -309,7 +395,7 @@ export const useStore = create<State>()(
     }),
     {
       name: "bcc-rak-demo",
-      version: 5,
+      version: 6,
       // When the demo data changes shape, start from fresh seed data instead of a stale copy.
       migrate: () => initial() as unknown as State,
       storage: createJSONStorage(() => localStorage),

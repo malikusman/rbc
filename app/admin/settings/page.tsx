@@ -1,21 +1,31 @@
 "use client";
 
-import { Plus } from "lucide-react";
+import { useRouter } from "next/navigation";
+import { Check, Eye, Minus, Plus } from "lucide-react";
 import { Avatar, Badge, Button, Card, CardHeader, Field, Input, PageHeader, Select, Toggle } from "@/components/ui";
 import { ORG, STAFF, TIERS } from "@/lib/data";
-import { useStore } from "@/lib/store";
+import { useStore, type StaffRole } from "@/lib/store";
+import { AREAS, ROLES, roleById } from "@/lib/roles";
 import { aed } from "@/lib/utils";
 
-const TEAM = [
-  { ...STAFF.admin, access: "Admin" },
-  { name: STAFF.membership.name, role: STAFF.membership.role, access: "Membership" },
-  { name: STAFF.rm.name, role: STAFF.rm.role, access: "Partnerships" },
-  { name: STAFF.finance.name, role: STAFF.finance.role, access: "Finance" },
+const TEAM: { name: string; role: string; access: StaffRole }[] = [
+  { name: STAFF.admin.name, role: STAFF.admin.role, access: "admin" },
+  { name: STAFF.membership.name, role: STAFF.membership.role, access: "events" },
+  { name: STAFF.rm.name, role: STAFF.rm.role, access: "events" },
+  { name: STAFF.finance.name, role: STAFF.finance.role, access: "finance" },
+  { name: "Yousef Hamdan", role: "Events Assistant", access: "door" },
 ];
 
 export default function AdminSettings() {
   const toast = useStore((s) => s.toast);
   const reset = useStore((s) => s.reset);
+  const setRole = useStore((s) => s.setStaffRole);
+  const router = useRouter();
+  const preview = (r: StaffRole) => {
+    setRole(r);
+    toast({ title: `Viewing as ${roleById(r).label}`, body: "Switch back from your name at the bottom of the menu.", tone: "info" });
+    router.push(r === "door" ? "/admin/events/e2/check-in" : "/admin");
+  };
   return (
     <div>
       <PageHeader eyebrow="Settings" title="Chamber settings" description="Team access, membership tiers, tax and branding." />
@@ -38,13 +48,55 @@ export default function AdminSettings() {
                   <div className="text-[14px] font-medium text-navy">{t.name}</div>
                   <div className="text-[12.5px] text-muted">{t.role}</div>
                 </div>
-                <Select defaultValue={t.access} aria-label={`Role for ${t.name}`} className="!h-9 !w-40 text-[13px]">
-                  {["Admin", "Membership", "Partnerships", "Events", "Finance", "Compliance"].map((r) => (
-                    <option key={r}>{r}</option>
+                <Select defaultValue={t.access} aria-label={`Role for ${t.name}`} className="!h-9 !w-52 text-[13px]">
+                  {ROLES.map((r) => (
+                    <option key={r.id} value={r.id}>
+                      {r.label}
+                    </option>
                   ))}
                 </Select>
               </div>
             ))}
+          </div>
+        </Card>
+
+        <Card className="lg:row-span-2">
+          <CardHeader title="What each role can see" sub="Lana only answers from the areas a role can open" />
+          <div className="overflow-x-auto border-t border-hair">
+            <table className="w-full text-[13px]">
+              <thead>
+                <tr className="text-left text-[11px] font-semibold tracking-wide text-faint uppercase">
+                  <th className="px-6 py-2.5">Area</th>
+                  {ROLES.map((r) => (
+                    <th key={r.id} className="px-2 py-2.5 text-center">
+                      {r.label}
+                    </th>
+                  ))}
+                </tr>
+              </thead>
+              <tbody>
+                {AREAS.map((a) => (
+                  <tr key={a.area} className="border-t border-hair/70">
+                    <td className="px-6 py-2.5 text-navy">{a.area}</td>
+                    {ROLES.map((r) => (
+                      <td key={r.id} className="px-2 py-2.5 text-center">
+                        {a.roles.includes(r.id) ? <Check size={15} className="mx-auto text-ok" aria-label="Yes" /> : <Minus size={15} className="mx-auto text-line" aria-label="No" />}
+                      </td>
+                    ))}
+                  </tr>
+                ))}
+                <tr className="border-t border-hair">
+                  <td className="px-6 py-3 text-[12px] text-muted">Preview the console</td>
+                  {ROLES.map((r) => (
+                    <td key={r.id} className="px-2 py-3 text-center">
+                      <button onClick={() => preview(r.id)} className="inline-flex items-center gap-1 rounded-lg border border-hair px-2 py-1 text-[11.5px] font-medium text-navy hover:bg-paper">
+                        <Eye size={12} /> View
+                      </button>
+                    </td>
+                  ))}
+                </tr>
+              </tbody>
+            </table>
           </div>
         </Card>
 

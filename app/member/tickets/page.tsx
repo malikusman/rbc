@@ -21,7 +21,7 @@ export default function Tickets() {
       <PageHeader
         eyebrow="My tickets"
         title="Your bookings"
-        description="Show the QR code at the door, or save tickets to Apple or Google Wallet."
+        description="Every ticket is also sent to your WhatsApp. Show the QR at the door, reply CHECK IN when you arrive, or save it to Apple or Google Wallet."
         actions={
           <Segmented
             id="tk"

@@ -11,6 +11,8 @@ import { cn, fmtTime, relLabel } from "@/lib/utils";
 const LOGS: Record<string, string[]> = {
   zoho: ["Invoice BCC-2026-0221 created in Zoho Books", "Payment AED 1,575.00 matched to BCC-2026-0221", "E-invoice BCC-2026-0219 accepted by buyer (Peppol)", "Customer ‘Yorkstone Construction’ created"],
   rakbank: ["Payment captured · Google Pay · AED 1,575.00", "Payout AED 41,290.00 to account •• 0193", "3-D Secure challenge passed · Visa", "Refund AED 175.00 processed"],
+  ghl: ["Pulled 17 new leads (forms and ads)", "Pipeline ‘Sponsorship 2027’: 3 open deals", "Pushed Severn Analytics to GoHighLevel · tag: applicant", "Tags updated on 6 contacts: founding-member"],
+  whatsapp: ["Broadcast ‘Founding members’ launch evening’: 209 delivered, 181 read", "Template event_reminder approved", "12 guests checked in by replying CHECK IN", "Opt-out received: 1 contact"],
   mailchimp: ["Audience sync: 412 contacts", "4 hard bounces flagged", "Campaign ‘Weekly Update’ scheduled", "Segment ‘Founding members’ updated"],
 };
 

@@ -4,7 +4,7 @@
  * sponsors, documents). In production the same interface is backed by Lana's language
  * model with retrieval over the Chamber's data and ingested documents.
  */
-import { APP_STAGES, EVENTS, ME_MEMBER, ME_SPONSOR, TIERS, BENEFITS, eventById, eventRevenue, invoiceTotal, sponsorById, tierById, type ChamberEvent } from "./data";
+import { APP_STAGES, EVENTS, ME_MEMBER, ME_SPONSOR, TIERS, BENEFITS, eventById, eventRevenue, invoiceTotal, sponsorById, tierById, isMember, type ChamberEvent } from "./data";
 import { aed, daysFromNow, fmtDate, fmtTime, relLabel } from "./utils";
 import type { useStore } from "./store";
 
@@ -47,10 +47,13 @@ const SUGGEST: Record<LanaContext, string[]> = {
     "Any compliance cases I should look at?",
     "What does the Meridian contract say about renewal?",
     "Summarise feedback from the soft launch",
+    "How did our last WhatsApp broadcast do?",
+    "Which sponsors are also members?",
+    "Are there other councils we can connect with?",
   ],
   member: ["When is my next event?", "Do I owe anything?", "What’s included in my membership?", "What’s on this month?"],
   sponsor: ["Which benefits are still to be delivered?", "How did our events perform?", "When does our contract end?", "When is our next sponsored event?"],
-  public: ["How much is membership?", "How do I join?", "What events are coming up?", "How can my company become a partner?", "Where is the Chamber based?"],
+  public: ["How much is membership?", "How do I join?", "What events are coming up?", "How can my company become a partner?", "Is my data safe with you?"],
 };
 
 export const suggestionsFor = (ctx: LanaContext) => SUGGEST[ctx];
@@ -82,6 +85,72 @@ export function askLana(raw: string, ctx: LanaContext, s: S): LanaAnswer {
 /* --------------------------------- Admin ---------------------------------- */
 
 function admin(q: string, s: S): LanaAnswer {
+  // Other councils / chambers (Lana network — a preview)
+  if (has(q, "council", "other chamber", "chambers", "network", "collaborat", "partner with other")) {
+    return {
+      text: "Yes. Through the Lana network, the Chamber could connect with other chambers and business councils that run on Lana — sharing event listings, co-hosting sessions and arranging introductions, without sharing any member data unless both sides agree. Based on your members’ sectors, three look like a good fit:",
+      blocks: [
+        {
+          kind: "table",
+          columns: ["Organisation", "Overlap with your members", "Could work on"],
+          rows: [
+            ["A business council in Dubai", "Logistics, engineering", "Joint breakfast series"],
+            ["A chamber of commerce in Abu Dhabi", "Banking, legal, energy", "Shared policy roundtable"],
+            ["An international trade council", "Hospitality, education", "Inbound trade mission"],
+          ],
+        },
+        { kind: "actions", items: [{ label: "Request an introduction", toast: "Introduction request drafted — it goes out once you approve it" }, { label: "Share our next event", toast: "The launch evening is now visible to network partners" }] },
+      ],
+      sources: ["Lana network · preview", "Members & contacts"],
+      follow: ["Which sponsors are also members?", "What events happened last month?"],
+    };
+  }
+
+  // WhatsApp reach
+  if (has(q, "whatsapp", "broadcast", "read rate", "reach")) {
+    const b = s.broadcasts[0];
+    const all = s.broadcasts;
+    const sent = all.reduce((t, x) => t + x.delivered, 0);
+    const read = all.reduce((t, x) => t + x.read, 0);
+    return {
+      text: b
+        ? `Your last broadcast, “${b.title}”, reached ${b.delivered} of ${b.recipients} people; ${b.read} read it and ${b.replied} replied${b.booked ? `, and ${b.booked} booked a place` : ""}. Across recent broadcasts, ${Math.round((read / Math.max(1, sent)) * 100)}% of messages were read.`
+        : "No WhatsApp broadcasts yet.",
+      blocks: [
+        {
+          kind: "table",
+          columns: ["Broadcast", "Sent to", "Delivered", "Read", "Booked"],
+          align: ["left", "left", "right", "right", "right"],
+          rows: all.slice(0, 5).map((x) => [x.title, x.audience, x.delivered, x.read, x.booked || "—"]),
+        },
+        { kind: "actions", items: [{ label: "Open WhatsApp", href: "/admin/communications" }] },
+      ],
+      sources: ["WhatsApp Business"],
+      follow: ["Which upcoming events are nearly full?", "Are there other councils we can connect with?"],
+    };
+  }
+
+  // Companies that are both members and sponsors
+  if (has(q, "also member", "also a member", "both", "members and sponsors", "sponsors are members", "sponsors are also")) {
+    const both = s.companies.filter((c) => isMember(c) && s.sponsors.some((x) => (x.companyId === c.id || x.name === c.name) && (x.stage === "Active" || x.stage === "Signed")));
+    return {
+      text: `${both.length} companies are both members and sponsors. They keep one record and one login, and switch between the member and partner views.`,
+      blocks: [
+        {
+          kind: "table",
+          columns: ["Company", "Membership", "Sponsorship"],
+          rows: both.map((c) => {
+            const sp = s.sponsors.find((x) => x.companyId === c.id || x.name === c.name)!;
+            return [c.name, tierById(c.tier)?.name ?? "—", `${sp.level} · ${aed(sp.amount)}`];
+          }),
+        },
+        { kind: "actions", items: [{ label: "Open the CRM", href: "/admin/crm" }] },
+      ],
+      sources: ["Members & contacts", "Sponsors & partners"],
+      follow: ["How is the sponsorship pipeline looking?", "Whose membership renews in the next 30 days?"],
+    };
+  }
+
   // Unpaid / overdue
   if (has(q, "paid", "pay", "owe", "overdue", "outstanding", "unpaid", "debt", "chase")) {
     const open = s.invoices.filter((i) => i.status === "Due" || i.status === "Overdue").sort((a, b) => +new Date(a.due) - +new Date(b.due));
@@ -366,6 +435,14 @@ function sponsor(q: string, s: S): LanaAnswer {
 /* --------------------------------- Public --------------------------------- */
 
 function publicSite(q: string): LanaAnswer {
+  if (has(q, "secure", "security", "privacy", "data", "safe", "protect", "gdpr", "pdpl")) {
+    return {
+      text: "Your information is stored and backed up in the UAE, encrypted, and only seen by the Chamber staff who need it. Card details go through a certified bank gateway and are never stored by us, and you can download or delete your data at any time.",
+      blocks: [{ kind: "actions", items: [{ label: "How we protect your data", href: "/security" }] }],
+      sources: ["Security & privacy"],
+      follow: ["How much is membership?", "How do I join?"],
+    };
+  }
   if (has(q, "price", "cost", "how much", "fee", "membership")) {
     return {
       text: `Membership is ${TIERS.map((t) => `${aed(t.price)} for ${t.name}`).join(", ")} a year (plus VAT). Join before the launch evening and you keep founding status for life.`,

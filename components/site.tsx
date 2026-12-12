@@ -109,6 +109,11 @@ export function SiteFooter() {
               </li>
             ))}
             <li>
+              <Link href="/security" className="text-navy-2 hover:text-red">
+                Security & data protection
+              </Link>
+            </li>
+            <li>
               <Link href="/privacy" className="text-navy-2 hover:text-red">
                 Privacy
               </Link>

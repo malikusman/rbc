@@ -78,7 +78,9 @@ export type Sponsor = {
   end: string;
   rm: string;
   sector: string;
-  stage: "Active" | "Renewal talks" | "Proposal" | "Signed";
+  stage: "Enquiry" | "Proposal" | "Signed" | "Active" | "Renewal talks";
+  /** The company record this sponsorship belongs to — the same company can also hold a membership. */
+  companyId?: string;
 };
 
 export type Benefit = {
@@ -218,6 +220,18 @@ export const TIERS: Tier[] = [
 
 export const tierById = (id?: TierId) => TIERS.find((t) => t.id === id);
 
+/** A company can be a member, a sponsor, or both. */
+export type Relationship = "Member" | "Sponsor" | "Member + sponsor" | "Prospect";
+export const isMember = (c: Pick<Company, "tier" | "status">) => !!c.tier && c.status !== "Prospect" && c.status !== "Lapsed";
+export const sponsorFor = <S extends Pick<Sponsor, "companyId" | "name">>(sponsors: S[], c: Pick<Company, "id" | "name">) =>
+  sponsors.find((x) => x.companyId === c.id || x.name === c.name);
+export const relationshipOf = (c: Company, sponsors: Pick<Sponsor, "companyId" | "name" | "stage">[]): Relationship => {
+  const sp = sponsorFor(sponsors, c);
+  const sponsor = !!sp && sp.stage !== "Enquiry" && sp.stage !== "Proposal";
+  const member = isMember(c);
+  return member && sponsor ? "Member + sponsor" : member ? "Member" : sponsor ? "Sponsor" : "Prospect";
+};
+
 export const STAFF = {
   admin: { name: "Brooke Grant", role: "Executive Director", email: "brooke@britishchamberrak.net" },
   rm: { name: "Omar Al Shehhi", role: "Partnerships Manager", email: "omar@britishchamberrak.net", phone: "+971 7 204 1180" },
@@ -252,14 +266,14 @@ export const COMPANIES: Company[] = [
   { id: "c4", name: "Kensington Legal Middle East", sector: "Legal", emirate: "RAK ICC", licence: "ICC 77120", trn: "100 6672 0091 00003", tier: "business", founding: true, status: "Active", since: rel(-70), renews: rel(295), contacts: 3, quality: 94, owner: "Priya Nair" },
   { id: "c5", name: "Northcote Advisory", sector: "Consulting", emirate: "RAKEZ", licence: "RAKEZ 0419934", trn: "100 1187 4420 00003", tier: "business", status: "Renewal due", since: rel(-340), renews: rel(18), contacts: 2, quality: 72, owner: "Priya Nair" },
   { id: "c6", name: "Pennine Education Partners", sector: "Education", emirate: "RAK Mainland", licence: "RAK-DED 51877", tier: "business", status: "Active", since: rel(-41), renews: rel(324), contacts: 3, quality: 83, owner: "Priya Nair" },
-  { id: "c7", name: "Brightwater Energy", sector: "Energy", emirate: "RAKEZ", licence: "RAKEZ 0388120", trn: "100 7781 2209 00003", tier: "corporate", founding: true, status: "Sponsor", since: rel(-92), renews: rel(273), contacts: 6, quality: 97, owner: "Omar Al Shehhi" },
+  { id: "c7", name: "Brightwater Energy", sector: "Energy", emirate: "RAKEZ", licence: "RAKEZ 0388120", trn: "100 7781 2209 00003", tier: "corporate", founding: true, status: "Active", since: rel(-92), renews: rel(273), contacts: 6, quality: 97, owner: "Omar Al Shehhi" },
   { id: "c8", name: "Saltmarsh Design Studio", sector: "Creative", emirate: "RAK Mainland", licence: "RAK-DED 52201", tier: "individual", status: "Active", since: rel(-22), renews: rel(343), contacts: 1, quality: 64, owner: "Priya Nair" },
-  { id: "c9", name: "Fenwick & Rahman Accountants", sector: "Accounting", emirate: "RAK Mainland", licence: "RAK-DED 30118", trn: "100 3329 7710 00003", tier: "business", founding: true, status: "Sponsor", since: rel(-90), renews: rel(275), contacts: 4, quality: 92, owner: "Omar Al Shehhi" },
+  { id: "c9", name: "Fenwick & Rahman Accountants", sector: "Accounting", emirate: "RAK Mainland", licence: "RAK-DED 30118", trn: "100 3329 7710 00003", tier: "business", founding: true, status: "Active", since: rel(-90), renews: rel(275), contacts: 4, quality: 92, owner: "Omar Al Shehhi" },
   { id: "c10", name: "Hawthorn Recruitment", sector: "Recruitment", emirate: "RAKEZ", licence: "RAKEZ 0420051", tier: "business", status: "Renewal due", since: rel(-352), renews: rel(9), contacts: 2, quality: 58, owner: "Priya Nair" },
   { id: "c11", name: "Clyde Marine Services", sector: "Maritime", emirate: "RAK Maritime City", licence: "RAKMC 2210", trn: "100 2290 6618 00003", tier: "corporate", status: "Active", since: rel(-55), renews: rel(310), contacts: 5, quality: 86, owner: "Brooke Grant" },
   { id: "c12", name: "Ridgeway Insurance Brokers", sector: "Insurance", emirate: "RAK Mainland", licence: "RAK-DED 47710", tier: "business", status: "Lapsed", since: rel(-410), contacts: 2, quality: 49, owner: "Priya Nair" },
-  { id: "c13", name: "Meridian Bank RAK", sector: "Banking", emirate: "RAK Mainland", licence: "CBUAE 1182", trn: "100 0042 1187 00003", tier: "corporate", founding: true, status: "Sponsor", since: rel(-95), renews: rel(270), contacts: 8, quality: 99, owner: "Omar Al Shehhi" },
-  { id: "c14", name: "Ras Coast Hotels & Resorts", sector: "Hospitality", emirate: "RAK Mainland", licence: "RAK-DED 22019", trn: "100 5512 0098 00003", tier: "corporate", status: "Sponsor", since: rel(-60), renews: rel(305), contacts: 5, quality: 90, owner: "Omar Al Shehhi" },
+  { id: "c13", name: "Meridian Bank RAK", sector: "Banking", emirate: "RAK Mainland", licence: "CBUAE 1182", trn: "100 0042 1187 00003", tier: "corporate", founding: true, status: "Active", since: rel(-95), renews: rel(270), contacts: 8, quality: 99, owner: "Omar Al Shehhi" },
+  { id: "c14", name: "Ras Coast Hotels & Resorts", sector: "Hospitality", emirate: "RAK Mainland", licence: "RAK-DED 22019", trn: "100 5512 0098 00003", status: "Sponsor", since: rel(-60), renews: rel(305), contacts: 5, quality: 90, owner: "Omar Al Shehhi" },
   { id: "c15", name: "Oakridge Capital", sector: "Finance", emirate: "RAK ICC", licence: "ICC 80422", tier: undefined, status: "Prospect", since: rel(-6), contacts: 1, quality: 61, owner: "Priya Nair" },
   { id: "c16", name: "Harbourside Medical", sector: "Healthcare", emirate: "RAK Mainland", licence: "RAK-DED 53390", tier: "individual", status: "Active", since: rel(-12), renews: rel(353), contacts: 1, quality: 77, owner: "Priya Nair" },
 ];
@@ -290,14 +304,14 @@ export const PEOPLE: Person[] = [
 /* ------------------------------------------------------------------ */
 
 export const SPONSORS: Sponsor[] = [
-  { id: "s1", name: "Meridian Bank RAK", level: "Platinum", amount: 150000, start: rel(-95), end: rel(270), rm: "Omar Al Shehhi", sector: "Banking", stage: "Active" },
-  { id: "s2", name: "Ras Coast Hotels & Resorts", level: "Gold", amount: 75000, start: rel(-60), end: rel(305), rm: "Omar Al Shehhi", sector: "Hospitality", stage: "Active" },
-  { id: "s3", name: "Brightwater Energy", level: "Gold", amount: 75000, start: rel(-92), end: rel(273), rm: "Brooke Grant", sector: "Energy", stage: "Active" },
-  { id: "s4", name: "Fenwick & Rahman Accountants", level: "Silver", amount: 35000, start: rel(-90), end: rel(275), rm: "Omar Al Shehhi", sector: "Accounting", stage: "Active" },
-  { id: "s5", name: "Albion Logistics RAK", level: "Silver", amount: 35000, start: rel(-20), end: rel(345), rm: "Omar Al Shehhi", sector: "Logistics", stage: "Signed" },
-  { id: "s6", name: "Kensington Legal Middle East", level: "Partner", amount: 20000, start: rel(-70), end: rel(295), rm: "Brooke Grant", sector: "Legal", stage: "Active" },
-  { id: "s7", name: "Oakridge Capital", level: "Gold", amount: 75000, start: rel(30), end: rel(395), rm: "Omar Al Shehhi", sector: "Finance", stage: "Proposal" },
-  { id: "s8", name: "Clyde Marine Services", level: "Silver", amount: 35000, start: rel(14), end: rel(379), rm: "Brooke Grant", sector: "Maritime", stage: "Renewal talks" },
+  { id: "s1", name: "Meridian Bank RAK", level: "Platinum", amount: 150000, start: rel(-95), end: rel(270), rm: "Omar Al Shehhi", sector: "Banking", stage: "Active", companyId: "c13" },
+  { id: "s2", name: "Ras Coast Hotels & Resorts", level: "Gold", amount: 75000, start: rel(-60), end: rel(305), rm: "Omar Al Shehhi", sector: "Hospitality", stage: "Active", companyId: "c14" },
+  { id: "s3", name: "Brightwater Energy", level: "Gold", amount: 75000, start: rel(-92), end: rel(273), rm: "Brooke Grant", sector: "Energy", stage: "Active", companyId: "c7" },
+  { id: "s4", name: "Fenwick & Rahman Accountants", level: "Silver", amount: 35000, start: rel(-90), end: rel(275), rm: "Omar Al Shehhi", sector: "Accounting", stage: "Active", companyId: "c9" },
+  { id: "s5", name: "Albion Logistics RAK", level: "Silver", amount: 35000, start: rel(-20), end: rel(345), rm: "Omar Al Shehhi", sector: "Logistics", stage: "Signed", companyId: "c2" },
+  { id: "s6", name: "Kensington Legal Middle East", level: "Partner", amount: 20000, start: rel(-70), end: rel(295), rm: "Brooke Grant", sector: "Legal", stage: "Active", companyId: "c4" },
+  { id: "s7", name: "Oakridge Capital", level: "Gold", amount: 75000, start: rel(30), end: rel(395), rm: "Omar Al Shehhi", sector: "Finance", stage: "Proposal", companyId: "c15" },
+  { id: "s8", name: "Clyde Marine Services", level: "Silver", amount: 35000, start: rel(14), end: rel(379), rm: "Brooke Grant", sector: "Maritime", stage: "Renewal talks", companyId: "c11" },
 ];
 
 export const sponsorById = (id?: string) => SPONSORS.find((s) => s.id === id);
@@ -787,11 +801,12 @@ export const INTEGRATIONS: Integration[] = [
   { id: "m365", name: "Microsoft 365", category: "Email & calendar", description: "Staff mailboxes, Outlook calendar sync and Teams links for online events.", status: "Connected", lastSync: rel(0, 9, 30), detail: "4 staff calendars · Teams auto-links on", mark: "MS", hue: "#2B5EA8" },
   { id: "gcal", name: "Google Calendar", category: "Calendar", description: "Members add events to Google Calendar, or subscribe to their personal feed.", status: "Connected", lastSync: rel(0, 9, 0), detail: "312 events added by members", mark: "GC", hue: "#2F7A55" },
   { id: "calendly", name: "Calendly", category: "Scheduling", description: "Intro calls during joining, and sponsor meetings with their relationship manager.", status: "Connected", lastSync: rel(-1, 17, 2), detail: "2 event types · 6 calls booked this month", mark: "CY", hue: "#0057D1" },
-  { id: "mailchimp", name: "Mailchimp", category: "Newsletter", description: "The Weekly Update. Segments sync from the CRM every hour.", status: "Attention", lastSync: rel(-1, 6, 0), detail: "4 contacts bounced — review in Data hygiene", mark: "MC", hue: "#8C5714" },
-  { id: "whatsapp", name: "WhatsApp Business", category: "Messaging", description: "Event reminders and payment links by WhatsApp.", status: "Connected", lastSync: rel(0, 8, 0), detail: "Reminder templates approved", mark: "WA", hue: "#2F7A55" },
+  { id: "mailchimp", name: "Mailchimp", category: "Email marketing", description: "Members and sponsors sync to a Mailchimp audience with tags. Send the Weekly Update and event emails from Mailchimp or from here.", status: "Attention", lastSync: rel(-1, 6, 0), detail: "4 contacts bounced — review in Data hygiene", mark: "MC", hue: "#8C5714" },
+  { id: "whatsapp", name: "WhatsApp Business", category: "Messaging", description: "Broadcasts to members and sponsors, tickets, reminders, payment links and check-in — with delivery and read receipts.", status: "Connected", lastSync: rel(0, 8, 0), detail: "5 templates approved · opted-in contacts only", mark: "WA", hue: "#2F7A55" },
   { id: "wallet", name: "Apple & Google Wallet", category: "Passes", description: "Tickets and membership cards saved to the phone.", status: "Connected", detail: "214 passes issued", mark: "WL", hue: "#14213A" },
   { id: "screening", name: "Sanctions & PEP screening", category: "AML / KYC", description: "Screens applicants and owners against sanctions, PEP and adverse-media lists.", status: "Connected", lastSync: rel(0, 7, 0), detail: "Ongoing monitoring on 64 entities", mark: "AML", hue: "#5B6475" },
   { id: "uaepass", name: "UAE Pass", category: "Identity", description: "Sign in and verify identity with the UAE’s national digital ID.", status: "Available", mark: "UP", hue: "#2B3A57" },
+  { id: "ghl", name: "GoHighLevel", category: "CRM", description: "Pull leads, contacts and pipeline from GoHighLevel, and push new members and sponsors back with tags.", status: "Connected", lastSync: rel(0, 9, 42), detail: "1,284 contacts · leads and pipeline shown on the dashboard", mark: "GH", hue: "#2B5EA8" },
   { id: "godaddy", name: "GoDaddy · WordPress site", category: "Website", description: "The public site (WordPress + Elementor) shows live events and links into the portal.", status: "Connected", lastSync: rel(0, 9, 15), detail: "Events widget + member login button", mark: "GD", hue: "#117A7A" },
   { id: "docusign", name: "Zoho Sign", category: "E-signature", description: "Sponsorship contracts and corporate membership terms signed online.", status: "Available", mark: "ZS", hue: "#8C5A2E" },
 ];

@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { Avatar, Button, Card, CardHeader, Field, Input, PageHeader, Select, Toggle } from "@/components/ui";
+import { Avatar, Button, Card, CardHeader, Field, Input, PageHeader, Select, Toggle, DataSafeCard } from "@/components/ui";
 import { ME_MEMBER } from "@/lib/data";
 import { DocUpload } from "@/components/doc-upload";
 import { useStore } from "@/lib/store";
@@ -102,6 +102,8 @@ export default function Settings() {
               </div>
             </div>
           </Card>
+
+          <DataSafeCard />
 
           <Card>
             <CardHeader title="Company documents" sub="Trade licence, VAT certificate and similar. Lana reads them and keeps your company details up to date." />

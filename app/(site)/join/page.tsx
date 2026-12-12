@@ -115,6 +115,13 @@ function JoinFlow() {
           </Link>
           <h1 className="font-display mt-5 text-[42px] leading-tight text-navy md:text-[52px]">Join the Chamber</h1>
           <p className="mt-2 text-[16px] text-muted">About two minutes. Founding status applies to applications received before the launch evening.</p>
+          <p className="mt-2 text-[13.5px] text-faint">
+            Already a sponsor? Add a membership from your{" "}
+            <Link href="/sponsor/membership" className="font-medium text-navy underline underline-offset-4">
+              partner portal
+            </Link>{" "}
+            — same company, same login.
+          </p>
 
           <div className="mt-8 flex gap-2" role="list" aria-label="Progress">
             {STEPS.map((s, i) => (

@@ -4,11 +4,11 @@ import Link from "next/link";
 import { useParams } from "next/navigation";
 import { useState } from "react";
 import { AnimatePresence, motion } from "motion/react";
-import { ArrowLeft, CreditCard, FileText, Mail, MessageCircle, StickyNote, Ticket, UserPlus, Phone, ShieldCheck } from "lucide-react";
-import { Avatar, Badge, Button, Card, CardHeader, ProgressRing, Segmented, Textarea, statusTone } from "@/components/ui";
+import { ArrowLeft, CreditCard, FileText, Mail, MessageCircle, StickyNote, Ticket, UserPlus, Phone, ShieldCheck, Plus, Handshake, IdCard, QrCode } from "lucide-react";
+import { Avatar, Badge, Button, Card, CardHeader, CloseButton, Field, Modal, ProgressBar, ProgressRing, Segmented, Select, Textarea, statusTone } from "@/components/ui";
 import { InvoiceSheet } from "@/components/invoice";
 import { LanaMark } from "@/components/lana";
-import { EVENTS, PEOPLE, STAFF, invoiceTotal, tierById, type Invoice } from "@/lib/data";
+import { EVENTS, PEOPLE, STAFF, TIERS, invoiceTotal, isMember, sponsorFor, tierById, type Invoice, type Sponsor, type TierId } from "@/lib/data";
 import { useStore } from "@/lib/store";
 import { aed, cn, daysFromNow, fmtDate, rel, relLabel } from "@/lib/utils";
 
@@ -25,13 +25,22 @@ export default function CompanyRecord() {
   const [note, setNote] = useState("");
   const [notes, setNotes] = useState<Activity[]>([]);
   const [open, setOpen] = useState<Invoice | null>(null);
+  const addMembership = useStore((s) => s.addMembership);
+  const addSponsor = useStore((s) => s.addSponsor);
+  const [adding, setAdding] = useState<null | "membership" | "sponsorship">(null);
+  const [newTier, setNewTier] = useState<TierId>("corporate");
+  const [newLevel, setNewLevel] = useState<Sponsor["level"]>("Gold");
 
   if (!c) return <div className="text-muted">Company not found.</div>;
   const people = PEOPLE.filter((p) => p.companyId === c.id);
-  const sponsorRec = sponsors.find((x) => x.name === c.name);
+  const sponsorRec = sponsorFor(sponsors, c);
   const docs = allDocs.filter((d) => d.owner.id === c.id || (sponsorRec && d.owner.id === sponsorRec.id) || d.owner.name === c.name);
   const invoices = allInvoices.filter((i) => i.companyId === c.id);
-  const sponsor = sponsors.find((s) => s.name === c.name);
+  const sponsor = sponsorRec;
+  const member = isMember(c);
+  const seed = c.id.split("").reduce((a, ch) => a + ch.charCodeAt(0), 0);
+  const evTotal = member ? 6 + (seed % 4) : 3;
+  const evCame = Math.max(1, evTotal - (seed % 3) - (c.quality < 65 ? 2 : 0));
   const tier = tierById(c.tier);
   const attended = EVENTS.filter((e) => daysFromNow(e.start) < 0).slice(0, 2);
 
@@ -77,7 +86,7 @@ export default function CompanyRecord() {
           </div>
           <h1 className="font-display text-[34px] leading-tight text-navy md:text-[40px]">{c.name}</h1>
           <div className="text-[14px] text-muted">
-            {c.sector} · {c.emirate} · member since {fmtDate(c.since)}
+            {c.sector} · {c.emirate} · {member ? "member" : "on record"} since {fmtDate(c.since)}
           </div>
         </div>
         <div className="flex gap-2">
@@ -95,6 +104,45 @@ export default function CompanyRecord() {
 
       <div className="grid gap-5 lg:grid-cols-[340px_1fr]">
         <div className="space-y-5">
+          <Card>
+            <CardHeader title="Relationships" sub="One company record — membership and sponsorship side by side" />
+            <div className="grid grid-cols-2 gap-3 px-6 pb-6">
+              <div className={cn("rounded-xl border p-3.5", member ? "border-navy/20 bg-paper/60" : "border-dashed border-line")}>
+                <div className="flex items-center gap-1.5 text-[11.5px] font-semibold tracking-wide text-faint uppercase">
+                  <IdCard size={13} /> Member
+                </div>
+                {member ? (
+                  <>
+                    <div className="mt-1.5 text-[14px] font-semibold text-navy">{tier?.name}</div>
+                    <div className="text-[12px] text-muted">{c.renews ? `Renews ${fmtDate(c.renews)}` : "Active"}</div>
+                  </>
+                ) : (
+                  <button onClick={() => setAdding("membership")} className="mt-1.5 flex items-center gap-1 text-[13px] font-semibold text-navy hover:text-red">
+                    <Plus size={14} /> Add membership
+                  </button>
+                )}
+              </div>
+              <div className={cn("rounded-xl border p-3.5", sponsor ? "border-copper/30 bg-copper-soft/40" : "border-dashed border-line")}>
+                <div className="flex items-center gap-1.5 text-[11.5px] font-semibold tracking-wide text-faint uppercase">
+                  <Handshake size={13} /> Sponsor
+                </div>
+                {sponsor ? (
+                  <>
+                    <div className="mt-1.5 text-[14px] font-semibold text-navy">
+                      {sponsor.level} · {aed(sponsor.amount)}
+                    </div>
+                    <div className="text-[12px] text-muted">
+                      {sponsor.stage} · RM {sponsor.rm.split(" ")[0]}
+                    </div>
+                  </>
+                ) : (
+                  <button onClick={() => setAdding("sponsorship")} className="mt-1.5 flex items-center gap-1 text-[13px] font-semibold text-navy hover:text-red">
+                    <Plus size={14} /> Add sponsorship
+                  </button>
+                )}
+              </div>
+            </div>
+          </Card>
           <Card className="p-6">
             <div className="flex items-center gap-5">
               <ProgressRing value={c.quality / 100} size={84} stroke={6} color={c.quality >= 85 ? "#2F7A55" : c.quality >= 65 ? "#B5713E" : "#B8322A"}>
@@ -116,6 +164,7 @@ export default function CompanyRecord() {
                 ["Membership", tier ? `${tier.name} · ${aed(tier.price)}/yr` : "—"],
                 ["Renews", c.renews ? `${fmtDate(c.renews)} (${relLabel(c.renews).toLowerCase()})` : "—"],
                 ["Account owner", c.owner],
+                ["WhatsApp updates", "Opted in"],
                 ["Peppol", c.trn ? "Registered" : "Not registered"],
               ].map(([k, v]) => (
                 <div key={k} className="flex justify-between gap-4">
@@ -137,15 +186,22 @@ export default function CompanyRecord() {
               ))}
             </div>
           </Card>
-          {sponsor && (
-            <Card className="p-6">
-              <div className="eyebrow mb-1">Sponsorship</div>
-              <div className="font-display text-[26px] text-navy">{aed(sponsor.amount)}</div>
-              <div className="text-[12.5px] text-muted">
-                {sponsor.level} · to {fmtDate(sponsor.end)} · RM {sponsor.rm}
-              </div>
-            </Card>
-          )}
+          <Card className="p-6">
+            <div className="eyebrow mb-1">Event attendance · this year</div>
+            <div className="flex items-baseline gap-2">
+              <span className="font-display text-[30px] text-navy">{evCame}</span>
+              <span className="text-[13px] text-muted">of {evTotal} events booked</span>
+            </div>
+            <ProgressBar value={evCame / evTotal} className="mt-2" />
+            <div className="mt-3 flex gap-4 text-[12px] text-muted">
+              <span className="flex items-center gap-1">
+                <QrCode size={13} /> {Math.ceil(evCame * 0.6)} by QR
+              </span>
+              <span className="flex items-center gap-1">
+                <MessageCircle size={13} /> {Math.floor(evCame * 0.4)} by WhatsApp
+              </span>
+            </div>
+          </Card>
         </div>
 
         <Card>
@@ -231,6 +287,61 @@ export default function CompanyRecord() {
         </Card>
       </div>
       <InvoiceSheet inv={open} onClose={() => setOpen(null)} admin />
+      <Modal open={!!adding} onClose={() => setAdding(null)}>
+        <div className="p-7">
+          <div className="flex items-start justify-between">
+            <div>
+              <h3 className="font-display text-[26px] text-navy">{adding === "membership" ? "Add a membership" : "Add a sponsorship"}</h3>
+              <p className="mt-1 text-[13.5px] text-muted">
+                {c.name} keeps one record. {adding === "membership" ? "They’ll get member pricing and seats, and stay a sponsor." : "They stay a member and get a partner portal for their sponsorship."}
+              </p>
+            </div>
+            <CloseButton onClick={() => setAdding(null)} />
+          </div>
+          <div className="mt-6">
+            {adding === "membership" ? (
+              <Field label="Tier">
+                <Select value={newTier} onChange={(e) => setNewTier(e.target.value as TierId)}>
+                  {TIERS.map((t) => (
+                    <option key={t.id} value={t.id}>
+                      {t.name} · {aed(t.price)} a year
+                    </option>
+                  ))}
+                </Select>
+              </Field>
+            ) : (
+              <Field label="Level">
+                <Select value={newLevel} onChange={(e) => setNewLevel(e.target.value as Sponsor["level"])}>
+                  {(["Platinum", "Gold", "Silver", "Partner"] as Sponsor["level"][]).map((l) => (
+                    <option key={l}>{l}</option>
+                  ))}
+                </Select>
+              </Field>
+            )}
+          </div>
+          <div className="mt-6 flex justify-end gap-2">
+            <Button variant="quiet" onClick={() => setAdding(null)}>
+              Cancel
+            </Button>
+            <Button
+              variant="dark"
+              onClick={() => {
+                if (adding === "membership") {
+                  addMembership(c.id, newTier);
+                  toast({ title: `${c.name} is now a member`, body: `${tierById(newTier)?.name} · invoice and welcome pack sent` });
+                } else {
+                  const price = { Platinum: 150000, Gold: 75000, Silver: 35000, Partner: 20000 }[newLevel];
+                  addSponsor({ name: c.name, sector: c.sector, level: newLevel, amount: price, source: "Admin", companyId: c.id });
+                  toast({ title: `${newLevel} sponsorship added`, body: `${c.name} · proposal stage, in Sponsors & partners` });
+                }
+                setAdding(null);
+              }}
+            >
+              {adding === "membership" ? "Add membership" : "Add sponsorship"}
+            </Button>
+          </div>
+        </div>
+      </Modal>
     </div>
   );
 }

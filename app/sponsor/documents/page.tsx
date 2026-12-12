@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import { FileText, Download, FileSignature, Image as ImageIcon } from "lucide-react";
-import { Badge, Card, CardHeader, PageHeader, statusTone } from "@/components/ui";
+import { Badge, Card, CardHeader, PageHeader, statusTone, DataSafeCard } from "@/components/ui";
 import { InvoiceSheet } from "@/components/invoice";
 import { DocUpload } from "@/components/doc-upload";
 import { invoiceTotal, type Invoice } from "@/lib/data";
@@ -69,6 +69,9 @@ export default function Documents() {
             ))}
           </div>
           <div className="bg-paper/60 px-6 py-4 text-[12.5px] text-muted">Prefer to pay by bank transfer? Use the invoice number as your reference.</div>
+          <div className="border-t border-hair p-4">
+            <DataSafeCard className="border-0 !p-1" />
+          </div>
         </Card>
       </div>
       <InvoiceSheet inv={open} onClose={() => setOpen(null)} />

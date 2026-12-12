@@ -33,7 +33,11 @@ import {
   ArrowRight,
   LogOut,
   BookOpen,
+  ScanLine,
+  Lock,
+  ChevronDown,
 } from "lucide-react";
+import { ROLES, canOpen, roleById } from "@/lib/roles";
 import { cn, rel, relLabel } from "@/lib/utils";
 import { Avatar, Crest, Kbd, Logo, Toaster, useMounted } from "./ui";
 import { LanaLauncher, LanaMark, LanaPill, useLanaUI } from "./lana";
@@ -53,6 +57,7 @@ const NAV: Record<Portal, NavGroup[]> = {
         { href: "/member/events", label: "Events", icon: CalendarDays },
         { href: "/member/tickets", label: "My tickets", icon: Ticket },
         { href: "/member/membership", label: "Membership", icon: IdCard },
+        { href: "/member/sponsorship", label: "Sponsorship", icon: Handshake },
         { href: "/member/messages", label: "Message board", icon: MessagesSquare, badge: "2" },
         { href: "/member/billing", label: "Billing", icon: Receipt },
         { href: "/member/settings", label: "Settings", icon: Settings },
@@ -67,6 +72,7 @@ const NAV: Record<Portal, NavGroup[]> = {
         { href: "/sponsor/benefits", label: "Benefits", icon: Gift },
         { href: "/sponsor/messages", label: "Messages", icon: MessagesSquare, badge: "1" },
         { href: "/sponsor/documents", label: "Documents & billing", icon: FileText },
+        { href: "/sponsor/membership", label: "Membership", icon: IdCard },
       ],
     },
   ],
@@ -115,7 +121,7 @@ const NAV: Record<Portal, NavGroup[]> = {
 
 const PORTAL_META: Record<Portal, { label: string; user: { name: string; sub: string } }> = {
   member: { label: "Member portal", user: { name: ME_MEMBER.name, sub: "Thames & Hajar · Founding" } },
-  sponsor: { label: "Sponsor portal", user: { name: ME_SPONSOR.name, sub: "Meridian Bank RAK · Platinum" } },
+  sponsor: { label: "Sponsor portal", user: { name: ME_SPONSOR.name, sub: "Meridian Bank RAK · Sponsor + member" } },
   admin: { label: "BCC RAK console", user: { name: STAFF.admin.name, sub: STAFF.admin.role } },
 };
 
@@ -131,7 +137,19 @@ function Sidebar({ portal, onNavigate }: { portal: Portal; onNavigate?: () => vo
   const [switcher, setSwitcher] = useState(false);
   const reset = useStore((s) => s.reset);
   const toast = useStore((s) => s.toast);
-  const meta = PORTAL_META[portal];
+  const role = useStore((s) => s.staffRole);
+  const roleDef = roleById(role);
+  const meta = portal === "admin" ? { ...PORTAL_META.admin, user: { name: roleDef.person.name, sub: `${roleDef.label} · ${roleDef.person.title}` } } : PORTAL_META[portal];
+  const groups: NavGroup[] =
+    portal !== "admin"
+      ? NAV[portal]
+      : role === "door"
+        ? [{ label: "Door", items: [{ href: "/admin/events/e2/check-in", label: "Check-in", icon: ScanLine }, { href: "/admin/events", label: "Today’s events", icon: CalendarDays }] }]
+        : NAV.admin.map((g) => ({ ...g, items: g.items.filter((i) => canOpen(role, i.href)) })).filter((g) => g.items.length);
+  const bestHref = groups
+    .flatMap((g) => g.items)
+    .filter((i) => isActive(pathname, i.href))
+    .sort((x, y) => y.href.length - x.href.length)[0]?.href;
   const openApps = useStore((s) => s.applications.filter((a) => a.stage !== "Paid").length);
   const openKyc = useStore((s) => s.kyc.filter((k) => k.status !== "Clear").length);
   const badgeFor = (it: NavItem) => (it.live === "applications" ? (openApps ? String(openApps) : undefined) : it.live === "kyc" ? (openKyc ? String(openKyc) : undefined) : it.badge);
@@ -203,12 +221,12 @@ function Sidebar({ portal, onNavigate }: { portal: Portal; onNavigate?: () => vo
       </div>
 
       <nav className="scrollbar-thin mt-5 flex-1 overflow-y-auto px-3 pb-4">
-        {NAV[portal].map((g, gi) => (
+        {groups.map((g, gi) => (
           <div key={gi} className={cn(gi > 0 && "mt-5")}>
             {g.label && <div className="eyebrow mb-1.5 px-3 !text-[10.5px]">{g.label}</div>}
             <ul className="space-y-0.5">
               {g.items.map((it) => {
-                const active = isActive(pathname, it.href);
+                const active = it.href === bestHref;
                 const Icon = it.icon;
                 const badge = badgeFor(it);
                 return (
@@ -245,14 +263,90 @@ function Sidebar({ portal, onNavigate }: { portal: Portal; onNavigate?: () => vo
       </nav>
 
       <div className="border-t border-hair p-3">
-        <div className="flex items-center gap-3 rounded-xl px-2 py-2">
-          <Avatar name={meta.user.name} size={34} />
-          <div className="min-w-0 flex-1">
-            <div className="truncate text-[13px] font-semibold text-navy">{meta.user.name}</div>
-            <div className="truncate text-[11.5px] text-faint">{meta.user.sub}</div>
+        {portal === "admin" ? <RoleSwitcher onNavigate={onNavigate} /> : (
+          <div className="flex items-center gap-3 rounded-xl px-2 py-2">
+            <Avatar name={meta.user.name} size={34} />
+            <div className="min-w-0 flex-1">
+              <div className="truncate text-[13px] font-semibold text-navy">{meta.user.name}</div>
+              <div className="truncate text-[11.5px] text-faint">{meta.user.sub}</div>
+            </div>
+          </div>
+        )}
+      </div>
+    </div>
+  );
+}
+
+/* ------------------------------- Role switcher ----------------------------- */
+
+function RoleSwitcher({ onNavigate }: { onNavigate?: () => void }) {
+  const role = useStore((s) => s.staffRole);
+  const setRole = useStore((s) => s.setStaffRole);
+  const toast = useStore((s) => s.toast);
+  const router = useRouter();
+  const [open, setOpen] = useState(false);
+  const r = roleById(role);
+  return (
+    <div className="relative">
+      <AnimatePresence>
+        {open && (
+          <motion.div
+            initial={{ opacity: 0, y: 4 }}
+            animate={{ opacity: 1, y: 0 }}
+            exit={{ opacity: 0, y: 4 }}
+            className="absolute right-0 bottom-full left-0 z-30 mb-1.5 overflow-hidden rounded-xl border border-hair bg-white p-1 shadow-[var(--shadow-lift)]"
+          >
+            <div className="px-2.5 pt-1.5 pb-1 text-[10.5px] font-semibold tracking-wide text-faint uppercase">View the console as</div>
+            {ROLES.map((x) => (
+              <button
+                key={x.id}
+                onClick={() => {
+                  setRole(x.id);
+                  setOpen(false);
+                  onNavigate?.();
+                  router.push(x.id === "door" ? "/admin/events/e2/check-in" : "/admin");
+                  toast({ title: `Viewing as ${x.label}`, body: x.summary, tone: "info" });
+                }}
+                className="flex w-full items-center gap-2.5 rounded-lg px-2.5 py-2 text-left text-[13px] hover:bg-paper"
+              >
+                <Avatar name={x.person.name} size={26} />
+                <div className="min-w-0 flex-1">
+                  <div className="font-medium text-navy">{x.label}</div>
+                  <div className="truncate text-[11.5px] text-faint">{x.person.name}</div>
+                </div>
+                {x.id === role && <Check size={14} className="text-navy" />}
+              </button>
+            ))}
+          </motion.div>
+        )}
+      </AnimatePresence>
+      <button onClick={() => setOpen((v) => !v)} className="flex w-full items-center gap-3 rounded-xl px-2 py-2 text-left transition hover:bg-white">
+        <Avatar name={r.person.name} size={34} />
+        <div className="min-w-0 flex-1">
+          <div className="truncate text-[13px] font-semibold text-navy">{r.person.name}</div>
+          <div className="truncate text-[11.5px] text-faint">
+            {r.label} · {r.person.title}
           </div>
         </div>
-      </div>
+        <ChevronDown size={15} className="text-faint" />
+      </button>
+    </div>
+  );
+}
+
+function NoAccess() {
+  const role = useStore((s) => s.staffRole);
+  const r = roleById(role);
+  return (
+    <div className="mx-auto mt-16 max-w-md rounded-2xl border border-hair bg-white p-8 text-center shadow-[var(--shadow-card)]">
+      <span className="mx-auto inline-flex h-12 w-12 items-center justify-center rounded-2xl bg-stone text-navy">
+        <Lock size={20} />
+      </span>
+      <h2 className="font-display mt-4 text-[26px] text-navy">Not available for {r.label}</h2>
+      <p className="mt-2 text-[14px] text-muted">{r.summary} An admin can change roles in Settings → Team & roles.</p>
+      <Link href={role === "door" ? "/admin/events/e2/check-in" : "/admin"} className="mt-5 inline-flex h-10 items-center rounded-xl bg-navy px-4 text-[13.5px] font-semibold text-white">
+        Back to {role === "door" ? "check-in" : "the dashboard"}
+      </Link>
     </div>
   );
 }
@@ -455,7 +549,7 @@ function TopBar({ portal, onMenu, onSearch }: { portal: Portal; onMenu: () => vo
           >
             Public website <ExternalLink size={13} />
           </Link>
-          {portal === "admin" && <TopLanaButton />}
+          {portal === "admin" && <TopLanaGate />}
           <Notifications portal={portal} />
         </div>
       </div>
@@ -470,6 +564,7 @@ export function Shell({ portal, children }: { portal: Portal; children: ReactNod
   const [cmd, setCmd] = useState(false);
   const mounted = useMounted();
   const pathname = usePathname();
+  const staffRole = useStore((s) => s.staffRole);
 
   useEffect(() => {
     const h = (e: KeyboardEvent) => {
@@ -518,7 +613,7 @@ export function Shell({ portal, children }: { portal: Portal; children: ReactNod
         <main className="mx-auto max-w-[1280px] px-5 pt-6 pb-24 md:px-10 md:pt-8">
           {mounted ? (
             <motion.div key={pathname} initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.4, ease: [0.22, 1, 0.36, 1] }}>
-              {children}
+              {portal === "admin" && !canOpen(staffRole, pathname) ? <NoAccess /> : children}
             </motion.div>
           ) : (
             <div className="space-y-4">
@@ -530,7 +625,7 @@ export function Shell({ portal, children }: { portal: Portal; children: ReactNod
       </div>
 
       {portal === "member" && <MobileTabBar />}
-      {!(portal === "admin" && pathname === "/admin/lana") && (
+      {!(portal === "admin" && (pathname === "/admin/lana" || staffRole === "door")) && (
         <LanaLauncher ctx={portal} className={portal === "member" ? "bottom-20 lg:bottom-6" : undefined} />
       )}
       <CommandPalette open={cmd} onClose={() => setCmd(false)} portal={portal} />
@@ -560,6 +655,11 @@ function MobileTabBar() {
       </ul>
     </nav>
   );
+}
+
+function TopLanaGate() {
+  const role = useStore((s) => s.staffRole);
+  return role === "door" ? null : <TopLanaButton />;
 }
 
 function TopLanaButton() {

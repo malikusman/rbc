@@ -1,10 +1,10 @@
 "use client";
 
 import { useState } from "react";
-import { Plus, Check } from "lucide-react";
+import { Plus, Check, ArrowRight } from "lucide-react";
 import { Avatar, Badge, Button, Card, CloseButton, CountUp, Field, Input, Item, Modal, PageHeader, ProgressBar, ProgressRing, Select, Stagger, Textarea, statusTone } from "@/components/ui";
 import { STAFF } from "@/lib/data";
-import { BENEFITS, LEVEL_STYLE, type Benefit, type Sponsor } from "@/lib/data";
+import { BENEFITS, LEVEL_STYLE, isMember, tierById, type Benefit, type Sponsor } from "@/lib/data";
 import { useStore } from "@/lib/store";
 import { aed, compactAed, daysFromNow, fmtDate } from "@/lib/utils";
 
@@ -27,13 +27,26 @@ export default function Sponsors() {
   const [bumped, setBumped] = useState<Record<string, number>>({});
   const SPONSORS = useStore((s) => s.sponsors);
   const addSponsor = useStore((s) => s.addSponsor);
+  const setStage = useStore((s) => s.setSponsorStage);
+  const companies = useStore((s) => s.companies);
+  const memberOf = (sp: Sponsor) => {
+    const c = companies.find((x) => x.id === sp.companyId || x.name === sp.name);
+    return c && isMember(c) ? c : undefined;
+  };
+  const NEXT: Partial<Record<Sponsor["stage"], { to: Sponsor["stage"]; label: string }>> = {
+    Enquiry: { to: "Proposal", label: "Send proposal" },
+    Proposal: { to: "Signed", label: "Mark as signed" },
+    "Renewal talks": { to: "Signed", label: "Mark renewal signed" },
+    Signed: { to: "Active", label: "Activate sponsorship" },
+  };
+  const [companyId, setCompanyId] = useState("");
   const [creating, setCreating] = useState(false);
   const [form, setForm] = useState({ name: "", sector: "", level: "Gold" as Sponsor["level"], contact: "", email: "", rm: STAFF.rm.name, note: "" });
   const LEVEL_PRICE: Record<Sponsor["level"], number> = { Platinum: 150000, Gold: 75000, Silver: 35000, Partner: 20000 };
 
   const groups = [
     { label: "Active & signed", list: SPONSORS.filter((s) => s.stage === "Active" || s.stage === "Signed") },
-    { label: "In negotiation", list: SPONSORS.filter((s) => s.stage === "Renewal talks" || s.stage === "Proposal") },
+    { label: "Enquiries & negotiation", list: SPONSORS.filter((s) => s.stage === "Renewal talks" || s.stage === "Proposal" || s.stage === "Enquiry") },
   ];
   const booked = groups[0].list.reduce((s, x) => s + x.amount, 0);
   const pipe = groups[1].list.reduce((s, x) => s + x.amount, 0);
@@ -101,8 +114,12 @@ export default function Sponsors() {
                               <div className="flex items-center gap-2 font-semibold text-navy">
                                 {s.name}
                                 {"source" in s && s.source === "Website" && <Badge tone="info">Website enquiry</Badge>}
+                                {"source" in s && s.source === "Member portal" && <Badge tone="info" className="whitespace-nowrap">From member portal</Badge>}
                               </div>
-                              <div className="text-[12px] text-faint">{s.sector}</div>
+                              <div className="mt-0.5 flex items-center gap-2 text-[12px] text-faint">
+                                {s.sector}
+                                {memberOf(s) && <span className="rounded-full bg-navy px-2 py-px text-[10.5px] font-semibold whitespace-nowrap text-white">Also a {tierById(memberOf(s)!.tier)?.name} member</span>}
+                              </div>
                             </div>
                           </div>
                         </td>
@@ -152,9 +169,30 @@ export default function Sponsors() {
             <CloseButton onClick={() => setCreating(false)} />
           </div>
           <div className="mt-6 grid gap-4 sm:grid-cols-2">
-            <Field label="Company" className="sm:col-span-2">
-              <Input value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} placeholder="e.g. Gulfside Shipping" />
+            <Field label="Company" className="sm:col-span-2" hint="Pick an existing member to add a sponsorship to their record, or start a new company.">
+              <Select
+                value={companyId}
+                onChange={(e) => {
+                  const c = companies.find((x) => x.id === e.target.value);
+                  setCompanyId(e.target.value);
+                  setForm({ ...form, name: c?.name ?? "", sector: c?.sector ?? form.sector });
+                }}
+              >
+                <option value="">New company…</option>
+                {companies
+                  .filter((c) => isMember(c) && !SPONSORS.some((x) => x.companyId === c.id || x.name === c.name))
+                  .map((c) => (
+                    <option key={c.id} value={c.id}>
+                      {c.name} — {tierById(c.tier)?.name} member
+                    </option>
+                  ))}
+              </Select>
             </Field>
+            {!companyId && (
+              <Field label="New company name" className="sm:col-span-2">
+                <Input value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} placeholder="e.g. Gulfside Shipping" />
+              </Field>
+            )}
             <Field label="Sector">
               <Input value={form.sector} onChange={(e) => setForm({ ...form, sector: e.target.value })} placeholder="e.g. Logistics" />
             </Field>
@@ -189,7 +227,8 @@ export default function Sponsors() {
               variant="dark"
               disabled={!form.name.trim()}
               onClick={() => {
-                addSponsor({ name: form.name.trim(), sector: form.sector || "Other", level: form.level, amount: LEVEL_PRICE[form.level], rm: form.rm, contact: form.contact, email: form.email, note: form.note, source: "Admin" });
+                addSponsor({ name: form.name.trim(), sector: form.sector || "Other", level: form.level, amount: LEVEL_PRICE[form.level], rm: form.rm, contact: form.contact, email: form.email, note: form.note, source: "Admin", companyId: companyId || undefined });
+                setCompanyId("");
                 toast({ title: `${form.name} added`, body: `${form.level} proposal · ${aed(LEVEL_PRICE[form.level])}` });
                 setForm({ name: "", sector: "", level: "Gold", contact: "", email: "", rm: STAFF.rm.name, note: "" });
                 setCreating(false);
@@ -219,6 +258,31 @@ export default function Sponsors() {
                   <div className="text-[14px] text-navy">{aed(open.amount)}</div>
                   <div className="text-[12.5px] text-muted">RM: {open.rm}</div>
                 </div>
+              </div>
+              <div className="mt-6 flex flex-wrap items-center gap-2 rounded-xl border border-hair bg-paper/60 p-3.5">
+                <Badge tone={statusTone(open.stage)} dot>
+                  {open.stage}
+                </Badge>
+                {memberOf(open) ? (
+                  <span className="text-[12.5px] text-muted">Also a {tierById(memberOf(open)!.tier)?.name} member — one record, one login</span>
+                ) : (
+                  <span className="text-[12.5px] text-muted">Sponsor only — can add a membership from the CRM record</span>
+                )}
+                {NEXT[open.stage] && (
+                  <Button
+                    size="sm"
+                    variant="dark"
+                    className="ml-auto"
+                    onClick={() => {
+                      const n = NEXT[open.stage]!;
+                      setStage(open.id, n.to);
+                      setOpen({ ...open, stage: n.to });
+                      toast({ title: `${open.name}: ${n.to}`, body: n.to === "Active" ? "Partner portal access sent by email and WhatsApp" : undefined });
+                    }}
+                  >
+                    {NEXT[open.stage]!.label} <ArrowRight size={14} />
+                  </Button>
+                )}
               </div>
               <div className="eyebrow mt-8 mb-3">Benefit delivery</div>
               <div className="space-y-3">

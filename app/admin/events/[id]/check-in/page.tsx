@@ -4,7 +4,8 @@ import Link from "next/link";
 import { useParams } from "next/navigation";
 import { useMemo, useState } from "react";
 import { AnimatePresence, motion } from "motion/react";
-import { ArrowLeft, Check, ScanLine, Search, UserCheck } from "lucide-react";
+import { ArrowLeft, Check, MessageCircle, ScanLine, Search, UserCheck } from "lucide-react";
+import { WA_GREEN } from "@/components/whatsapp";
 import { Avatar, Badge, Card } from "@/components/ui";
 import { ATTENDEES, eventById } from "@/lib/data";
 import { useStore } from "@/lib/store";
@@ -15,6 +16,9 @@ export default function CheckIn() {
   const e = eventById(id) ?? eventById("e2")!;
   const checkins = useStore((s) => s.checkins);
   const toggle = useStore((s) => s.toggleCheckin);
+  const checkIn = useStore((s) => s.checkIn);
+  const via = useStore((s) => s.checkinVia);
+  const [waFlash, setWaFlash] = useState(false);
   const [q, setQ] = useState("");
   const [flash, setFlash] = useState<(typeof ATTENDEES)[number] | null>(null);
   const [scanning, setScanning] = useState(false);
@@ -28,10 +32,20 @@ export default function CheckIn() {
     setScanning(true);
     setTimeout(() => {
       setScanning(false);
-      toggle(next.id);
+      checkIn(next.id, "QR");
+      setWaFlash(false);
       setFlash(next);
       setTimeout(() => setFlash(null), 1800);
     }, 900);
+  };
+
+  const waArrive = () => {
+    const next = [...ATTENDEES].reverse().find((a) => !checkins.includes(a.id));
+    if (!next) return;
+    checkIn(next.id, "WhatsApp");
+    setWaFlash(true);
+    setFlash(next);
+    setTimeout(() => setFlash(null), 1800);
   };
 
   return (
@@ -72,7 +86,7 @@ export default function CheckIn() {
                     </motion.div>
                     <div className="font-display text-[28px]">{flash.name}</div>
                     <div className="text-[14px] text-white/80">{flash.company}</div>
-                    <div className="mt-3 rounded-full bg-white/20 px-3 py-1 text-[12px] font-semibold">{flash.ticket}{flash.note ? ` · ${flash.note}` : ""}</div>
+                    <div className="mt-3 rounded-full bg-white/20 px-3 py-1 text-[12px] font-semibold">{waFlash ? "Checked in on WhatsApp" : `${flash.ticket}${flash.note ? ` · ${flash.note}` : ""}`}</div>
                   </motion.div>
                 )}
               </AnimatePresence>
@@ -85,6 +99,15 @@ export default function CheckIn() {
             </div>
           </div>
           <p className="mt-3 text-center text-[12px] text-faint">Works on any phone at the door — no app to install.</p>
+          <div className="mt-4 rounded-2xl border border-hair bg-white p-4">
+            <div className="flex items-center gap-2 text-[13.5px] font-semibold text-navy">
+              <MessageCircle size={16} style={{ color: WA_GREEN }} /> WhatsApp check-in
+            </div>
+            <p className="mt-1 text-[12.5px] text-muted">Guests reply <span className="font-mono font-semibold text-navy">CHECK IN</span> to their reminder, or scan the venue QR — they appear here straight away.</p>
+            <button onClick={waArrive} disabled={pct === 1} className="mt-3 flex h-10 w-full items-center justify-center gap-2 rounded-xl text-[13px] font-semibold text-white disabled:opacity-50" style={{ background: WA_GREEN }}>
+              Simulate a WhatsApp check-in
+            </button>
+          </div>
         </div>
 
         {/* Guest list */}
@@ -122,6 +145,7 @@ export default function CheckIn() {
                     </div>
                   </div>
                   <Badge tone={a.ticket === "Sponsor" ? "copper" : a.ticket === "Speaker" ? "info" : "neutral"}>{a.ticket}</Badge>
+                  {inn && <span className="hidden w-16 text-right text-[11px] text-muted sm:block">{via[a.id] === "WhatsApp" ? "WhatsApp" : via[a.id] === "Manual" ? "By hand" : "QR"}</span>}
                   <span className={cn("inline-flex h-8 w-8 items-center justify-center rounded-full border transition", inn ? "border-ok bg-ok text-white" : "border-line text-faint")}>
                     {inn ? <Check size={15} strokeWidth={3} /> : <UserCheck size={14} />}
                   </span>

@@ -52,6 +52,13 @@ function PartnerForm() {
         <div>
           <h1 className="font-display text-[42px] leading-tight text-navy md:text-[52px]">Partner with the Chamber</h1>
           <p className="mt-2 text-[16px] text-muted">Tell us what you’d like to achieve and we’ll shape a package around it.</p>
+          <p className="mt-2 text-[13.5px] text-faint">
+            Already a member? Add a sponsorship from your{" "}
+            <Link href="/member/sponsorship" className="font-medium text-navy underline underline-offset-4">
+              member portal
+            </Link>{" "}
+            — your membership stays as it is.
+          </p>
           <div className="mt-8 rounded-[28px] border border-hair bg-white p-7 shadow-[var(--shadow-card)] md:p-9">
             <div className="text-[13px] font-medium text-navy-2">Partnership level</div>
             <div className="mt-2 grid gap-2.5 sm:grid-cols-2">

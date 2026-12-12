@@ -5,16 +5,17 @@ import { useRouter } from "next/navigation";
 import { Download, Plus, Search } from "lucide-react";
 import { Avatar, Badge, Button, Card, CloseButton, Field, Input, Modal, PageHeader, Segmented, Select, Toggle, statusTone } from "@/components/ui";
 import { TIERS, type TierId } from "@/lib/data";
-import { PEOPLE, companyById, tierById } from "@/lib/data";
+import { PEOPLE, companyById, relationshipOf, tierById } from "@/lib/data";
 import { useStore } from "@/lib/store";
 import { cn, fmtDate, relLabel } from "@/lib/utils";
 
-const STATUSES = ["All", "Active", "Renewal due", "Sponsor", "Prospect", "Lapsed"] as const;
+const STATUSES = ["All", "Members", "Sponsors", "Member + sponsor", "Renewal due", "Prospect", "Lapsed"] as const;
 
 export default function Crm() {
   const router = useRouter();
   const toast = useStore((s) => s.toast);
   const COMPANIES = useStore((s) => s.companies);
+  const sponsors = useStore((s) => s.sponsors);
   const addCompany = useStore((s) => s.addCompany);
   const [adding, setAdding] = useState(false);
   const blank = { name: "", sector: "", emirate: "RAK Mainland", tier: "business" as TierId, founding: true, contact: "", email: "", trn: "" };
@@ -25,8 +26,15 @@ export default function Crm() {
 
   const companies = useMemo(
     () =>
-      COMPANIES.filter((c) => status === "All" || c.status === status).filter((c) => (c.name + c.sector + c.emirate).toLowerCase().includes(q.toLowerCase())),
-    [q, status, COMPANIES],
+      COMPANIES.filter((c) => {
+        const r = relationshipOf(c, sponsors);
+        if (status === "All") return true;
+        if (status === "Members") return r === "Member" || r === "Member + sponsor";
+        if (status === "Sponsors") return r === "Sponsor" || r === "Member + sponsor";
+        if (status === "Member + sponsor") return r === "Member + sponsor";
+        return c.status === status;
+      }).filter((c) => (c.name + c.sector + c.emirate).toLowerCase().includes(q.toLowerCase())),
+    [q, status, COMPANIES, sponsors],
   );
   const people = useMemo(() => PEOPLE.filter((p) => (p.name + p.role + p.email + (companyById(p.companyId)?.name ?? "")).toLowerCase().includes(q.toLowerCase())), [q]);
 
@@ -80,6 +88,7 @@ export default function Crm() {
               <thead>
                 <tr className="border-b border-hair bg-paper/60 text-left text-[11.5px] font-semibold tracking-wide text-faint uppercase">
                   <th className="px-6 py-3">Company</th>
+                  <th className="px-3 py-3">Relationship</th>
                   <th className="px-3 py-3">Membership</th>
                   <th className="px-3 py-3">Status</th>
                   <th className="px-3 py-3">Renews</th>
@@ -101,6 +110,9 @@ export default function Crm() {
                           </div>
                         </div>
                       </div>
+                    </td>
+                    <td className="px-3 py-3.5">
+                      <RelBadges rel={relationshipOf(c, sponsors)} />
                     </td>
                     <td className="px-3 py-3.5">
                       <div className="flex items-center gap-1.5">
@@ -243,6 +255,18 @@ export default function Crm() {
           </div>
         </div>
       </Modal>
+    </div>
+  );
+}
+
+function RelBadges({ rel }: { rel: string }) {
+  const m = rel === "Member" || rel === "Member + sponsor";
+  const sp = rel === "Sponsor" || rel === "Member + sponsor";
+  if (!m && !sp) return <span className="text-[12.5px] text-faint">Prospect</span>;
+  return (
+    <div className="flex gap-1">
+      {m && <span className="rounded-full bg-navy px-2 py-0.5 text-[11px] font-semibold text-white">Member</span>}
+      {sp && <span className="rounded-full bg-copper-soft px-2 py-0.5 text-[11px] font-semibold text-copper-ink">Sponsor</span>}
     </div>
   );
 }

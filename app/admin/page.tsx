@@ -1,6 +1,9 @@
 "use client";
 
 import Link from "next/link";
+import { MessageCircle, RefreshCw } from "lucide-react";
+import { WA_GREEN } from "@/components/whatsapp";
+import { roleById } from "@/lib/roles";
 import { AlertTriangle, ArrowUpRight, CalendarPlus, CreditCard, FileCheck2, Megaphone, ShieldAlert, Ticket, TrendingUp, UserPlus, MailWarning } from "lucide-react";
 import { Avatar, Badge, Button, Card, CardHeader, CountUp, Item, ProgressBar, Sparkline, Stagger } from "@/components/ui";
 import { Donut, Funnel, StackedArea } from "@/components/charts";
@@ -16,6 +19,12 @@ export default function AdminDashboard() {
   const extra = useStore((s) => s.extraRegistrations);
   const COMPANIES = useStore((s) => s.companies);
   const SPONSORS = useStore((s) => s.sponsors);
+  const broadcasts = useStore((s) => s.broadcasts);
+  const staffRole = useStore((s) => s.staffRole);
+  const ghl = useStore((s) => s.integrationStatus.ghl);
+  const waSent = broadcasts.reduce((t, b) => t + b.delivered, 0);
+  const waRead = broadcasts.reduce((t, b) => t + b.read, 0);
+  const waBooked = broadcasts.reduce((t, b) => t + b.booked, 0);
 
   const members = COMPANIES.filter((c) => c.tier && c.status !== "Lapsed" && c.status !== "Prospect");
   const renewals = COMPANIES.filter((c) => c.renews && daysFromNow(c.renews) <= 30 && daysFromNow(c.renews) >= 0);
@@ -40,7 +49,7 @@ export default function AdminDashboard() {
         <div>
           <div className="eyebrow mb-2">{new Date().toLocaleDateString("en-GB", { weekday: "long", day: "numeric", month: "long" })}</div>
           <h1 className="font-display text-[36px] leading-tight text-navy md:text-[44px]">
-            {hour < 12 ? "Good morning" : hour < 18 ? "Good afternoon" : "Good evening"}, {STAFF.admin.name.split(" ")[0]}.
+            {hour < 12 ? "Good morning" : hour < 18 ? "Good afternoon" : "Good evening"}, {roleById(staffRole).person.name.split(" ")[0]}.
           </h1>
           <p className="mt-2 text-[15px] text-muted">
             The launch evening is <span className="font-semibold text-navy">{relLabel(EVENTS[0].start).toLowerCase()}</span> and {EVENTS[0].registered + (extra.e1 ?? 0)} guests have registered.
@@ -79,6 +88,55 @@ export default function AdminDashboard() {
           </Item>
         ))}
       </Stagger>
+
+      <div className="mt-5 grid gap-5 md:grid-cols-3">
+        {ghl === "Connected" ? (
+          <>
+            <Card className="p-5">
+              <div className="flex items-center justify-between">
+                <span className="text-[12.5px] text-muted">New leads this week</span>
+                <GhlTag />
+              </div>
+              <div className="font-display mt-3 text-[30px] leading-none text-navy">
+                <CountUp value={17} />
+              </div>
+              <div className="mt-2 text-[12px] text-muted">From forms and ads in GoHighLevel · 5 became applications</div>
+            </Card>
+            <Card className="p-5">
+              <div className="flex items-center justify-between">
+                <span className="text-[12.5px] text-muted">Open opportunities</span>
+                <GhlTag />
+              </div>
+              <div className="font-display mt-3 text-[30px] leading-none text-navy">
+                <CountUp value={265000} format={(n) => compactAed(n)} />
+              </div>
+              <div className="mt-2 text-[12px] text-muted">9 deals in the GoHighLevel pipeline · 3 sponsorship, 6 membership</div>
+            </Card>
+          </>
+        ) : (
+          <Card className="flex items-center justify-between gap-4 p-5 md:col-span-2">
+            <div>
+              <div className="text-[14px] font-semibold text-navy">Connect GoHighLevel</div>
+              <div className="text-[12.5px] text-muted">Show leads and pipeline from your CRM here.</div>
+            </div>
+            <Button variant="secondary" href="/admin/integrations">Connect</Button>
+          </Card>
+        )}
+        <Link href="/admin/communications" className="block">
+          <Card className="h-full p-5 transition hover:shadow-[var(--shadow-lift)]">
+            <div className="flex items-center justify-between">
+              <span className="text-[12.5px] text-muted">WhatsApp reach · last 30 days</span>
+              <MessageCircle size={16} style={{ color: WA_GREEN }} />
+            </div>
+            <div className="font-display mt-3 text-[30px] leading-none text-navy">
+              <CountUp value={waSent} />
+            </div>
+            <div className="mt-2 text-[12px] text-muted">
+              {waSent ? Math.round((waRead / waSent) * 100) : 0}% read · {waBooked} bookings from WhatsApp
+            </div>
+          </Card>
+        </Link>
+      </div>
 
       <div className="mt-5 grid gap-5 xl:grid-cols-[1.6fr_1fr]">
         <Card>
@@ -214,5 +272,13 @@ export default function AdminDashboard() {
         </Stagger>
       </Card>
     </div>
+  );
+}
+
+function GhlTag() {
+  return (
+    <span className="inline-flex items-center gap-1 rounded-full border border-hair bg-paper px-2 py-0.5 text-[10.5px] font-medium text-muted" title="Fetched from GoHighLevel">
+      <RefreshCw size={10} /> Fetched from GoHighLevel
+    </span>
   );
 }

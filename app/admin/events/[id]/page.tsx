@@ -2,12 +2,13 @@
 
 import Link from "next/link";
 import { useParams } from "next/navigation";
-import { ArrowLeft, Download, Mail, ScanLine, Video } from "lucide-react";
+import { ArrowLeft, Download, Mail, MessageCircle, QrCode, ScanLine, Send, UserCheck, UserX, Video } from "lucide-react";
+import { BroadcastRow, WA_GREEN } from "@/components/whatsapp";
 import { Avatar, Badge, Button, Card, CardHeader, CountUp, EventArt, ProgressRing } from "@/components/ui";
 import { BarChart } from "@/components/charts";
 import { ATTENDEES, eventById, sponsorById } from "@/lib/data";
 import { useStore } from "@/lib/store";
-import { aed, fmtDate, fmtTime, relLabel } from "@/lib/utils";
+import { aed, daysFromNow, fmtDate, fmtTime, relLabel } from "@/lib/utils";
 
 export default function AdminEvent() {
   const { id } = useParams<{ id: string }>();
@@ -15,11 +16,24 @@ export default function AdminEvent() {
   const extra = useStore((s) => s.extraRegistrations);
   const checkins = useStore((s) => s.checkins);
   const toast = useStore((s) => s.toast);
+  const via = useStore((s) => s.checkinVia);
+  const allBroadcasts = useStore((s) => s.broadcasts);
+  const sendBroadcast = useStore((s) => s.sendBroadcast);
   if (!e) return <div className="text-muted">Event not found.</div>;
   const reg = e.registered + (extra[e.id] ?? 0);
   const sp = sponsorById(e.sponsorId);
   const revenue = Math.round(reg * 0.7 * e.memberPrice + reg * 0.3 * e.guestPrice);
   const isLive = e.id === "e2";
+  const past = daysFromNow(e.start) < 0 && !isLive;
+  const broadcasts = allBroadcasts.filter((b) => b.eventId === e.id);
+  const reached = broadcasts.reduce((t, b) => t + b.delivered, 0);
+  const readBy = broadcasts.reduce((t, b) => t + b.read, 0);
+  const came = isLive ? checkins.length : past ? e.checkedIn ?? Math.round(reg * 0.82) : 0;
+  const expected = isLive ? ATTENDEES.length : reg;
+  const byQr = isLive ? checkins.filter((c) => via[c] !== "WhatsApp" && via[c] !== "Manual").length : Math.round(came * 0.62);
+  const byWa = isLive ? checkins.filter((c) => via[c] === "WhatsApp").length : Math.round(came * 0.3);
+  const byHand = Math.max(0, came - byQr - byWa);
+  const noShows = past ? Math.max(0, reg - came) : 0;
 
   return (
     <div>
@@ -88,7 +102,7 @@ export default function AdminEvent() {
             title="Attendees"
             sub={`${ATTENDEES.length} shown · members, guests, speakers and sponsors`}
             action={
-              <Button size="sm" variant="secondary" onClick={() => toast({ title: "Reminder scheduled", body: "Email + WhatsApp, 24 hours before" })}>
+              <Button size="sm" variant="secondary" onClick={() => toast({ title: "Reminder scheduled", body: "WhatsApp + email, the afternoon before" })}>
                 <Mail size={14} /> Remind all
               </Button>
             }
@@ -112,6 +126,68 @@ export default function AdminEvent() {
           </div>
         </Card>
         <div className="space-y-5">
+          <Card>
+            <CardHeader title="Attendance" sub={past ? "Final numbers" : isLive ? "Live from check-in" : "Opens on the day"} action={<UserCheck size={17} className="text-muted" />} />
+            <div className="px-6 pb-6">
+              <div className="flex items-baseline gap-2">
+                <span className="font-display text-[34px] leading-none text-navy">{came}</span>
+                <span className="text-[13px] text-muted">of {expected} {past ? "attended" : "checked in"}</span>
+              </div>
+              <div className="mt-3 flex h-2 overflow-hidden rounded-full bg-stone">
+                <div className="h-full bg-navy" style={{ width: `${expected ? (byQr / expected) * 100 : 0}%` }} />
+                <div className="h-full" style={{ width: `${expected ? (byWa / expected) * 100 : 0}%`, background: WA_GREEN }} />
+                <div className="h-full bg-copper" style={{ width: `${expected ? (byHand / expected) * 100 : 0}%` }} />
+              </div>
+              <div className="mt-2.5 flex flex-wrap gap-x-4 gap-y-1 text-[12px] text-muted">
+                <span className="flex items-center gap-1.5"><QrCode size={12} /> {byQr} QR at the door</span>
+                <span className="flex items-center gap-1.5"><MessageCircle size={12} style={{ color: WA_GREEN }} /> {byWa} via WhatsApp</span>
+                <span className="flex items-center gap-1.5"><UserCheck size={12} /> {byHand} by hand</span>
+              </div>
+              {past && noShows > 0 && (
+                <div className="mt-4 flex items-center gap-3 rounded-xl border border-hair bg-paper/60 p-3">
+                  <UserX size={16} className="text-muted" />
+                  <span className="flex-1 text-[13px] text-navy">{noShows} booked but didn’t come</span>
+                  <Button
+                    size="sm"
+                    variant="secondary"
+                    onClick={() => {
+                      sendBroadcast({ template: "announcement", title: `Sorry we missed you at ${e.title}`, body: "Here are the slides and photos — and the next event you might like.", audience: `No-shows · ${e.title}`, recipients: noShows, eventId: e.id });
+                      toast({ title: "No-show follow-up sent on WhatsApp", body: `${noShows} people` });
+                    }}
+                  >
+                    <Send size={13} /> Follow up on WhatsApp
+                  </Button>
+                </div>
+              )}
+            </div>
+          </Card>
+          <Card>
+            <CardHeader
+              title="WhatsApp for this event"
+              sub={broadcasts.length ? `${reached} delivered · ${readBy} read` : "Nothing sent yet"}
+              action={
+                !past && (
+                  <Button
+                    size="sm"
+                    variant="secondary"
+                    onClick={() => {
+                      sendBroadcast({ template: "event_reminder", title: `${e.title} · reminder`, body: `A reminder that ${e.title} starts at ${fmtTime(e.start)} at ${e.venue}. Your ticket QR is attached.`, audience: `Booked for ${e.title}`, recipients: reg, eventId: e.id });
+                      toast({ title: "Reminder sent on WhatsApp", body: `${reg} booked guests` });
+                    }}
+                  >
+                    <MessageCircle size={14} style={{ color: WA_GREEN }} /> Send reminder
+                  </Button>
+                )
+              }
+            />
+            {broadcasts.length > 0 && (
+              <div className="divide-y divide-hair border-t border-hair">
+                {broadcasts.slice(0, 3).map((b) => (
+                  <BroadcastRow key={b.id} b={b} />
+                ))}
+              </div>
+            )}
+          </Card>
           <Card>
             <CardHeader title="Registrations by week" />
             <div className="px-6 pt-4 pb-6">

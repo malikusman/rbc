@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { motion } from "motion/react";
-import { ArrowRight, Check, Handshake, Landmark, LifeBuoy, Mountain, Plane, Sun, Users } from "lucide-react";
+import { ArrowRight, Check, Handshake, Landmark, LifeBuoy, Mountain, Plane, ShieldCheck, Sun, Users } from "lucide-react";
 import { Button, EventArt } from "@/components/ui";
 import { EventCard } from "@/components/member";
 import { ArrowLink, Container, Reveal, SectionHead } from "@/components/site";
@@ -247,8 +247,30 @@ export default function Home() {
         <AskLanaBand />
       </Container>
 
+      {/* Security */}
+      <Container className="mt-20">
+        <Reveal>
+          <div className="flex flex-col gap-6 rounded-[28px] border border-hair bg-white p-7 md:flex-row md:items-center md:p-9">
+            <span className="inline-flex h-14 w-14 shrink-0 items-center justify-center rounded-2xl bg-navy text-white">
+              <ShieldCheck size={26} />
+            </span>
+            <div className="flex-1">
+              <h2 className="font-display text-[28px] leading-tight text-navy md:text-[32px]">Your data is protected — and stays in the UAE.</h2>
+              <div className="mt-3 flex flex-wrap gap-x-5 gap-y-2 text-[13.5px] text-muted">
+                {["Stored and backed up in the UAE", "Encrypted end to end", "Card details never stored", "Role-based access & audit trail", "Never sold or shared"].map((x) => (
+                  <span key={x} className="flex items-center gap-1.5">
+                    <Check size={14} className="text-ok" /> {x}
+                  </span>
+                ))}
+              </div>
+            </div>
+            <ArrowLink href="/security">How we protect it</ArrowLink>
+          </div>
+        </Reveal>
+      </Container>
+
       {/* CTA */}
-      <Container className="mt-28">
+      <Container className="mt-20">
         <div className="grid items-center gap-8 rounded-[32px] bg-stone/70 p-8 md:p-14 lg:grid-cols-[1.4fr_1fr]">
           <div>
             <Mountain size={26} className="text-copper" />
