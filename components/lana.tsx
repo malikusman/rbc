@@ -218,7 +218,7 @@ export function LanaChat({ ctx, variant = "panel", initialPrompt, onClose }: { c
             {page && <LanaOrb />}
             <p className={cn("text-navy", page ? "font-display mx-auto mt-6 max-w-xl text-[28px] leading-snug" : "text-[14.5px] leading-relaxed")}>{GREETING[ctx]}</p>
             <div className={cn("mt-5 flex flex-wrap gap-2", page && "mx-auto max-w-3xl justify-center")}>
-              {suggestionsFor(ctx).slice(0, page ? 8 : 4).map((s) => (
+              {suggestionsFor(ctx).slice(0, page ? 12 : 4).map((s) => (
                 <button key={s} onClick={() => ask(s)} className="rounded-full border border-hair bg-white px-3.5 py-2 text-left text-[13px] text-navy-2 transition hover:border-[#8A7BE8] hover:text-navy">
                   {s}
                 </button>
