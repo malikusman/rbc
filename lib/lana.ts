@@ -39,6 +39,7 @@ const upcomingEvents = () => EVENTS.filter((e) => daysFromNow(e.start) >= 0).sor
 
 const SUGGEST: Record<LanaContext, string[]> = {
   admin: [
+    "Show me other partners we have in the system and how can I help you connect?",
     "Which members haven’t paid?",
     "Most profitable events in the last 3 weeks",
     "What events happened last month?",
@@ -48,7 +49,6 @@ const SUGGEST: Record<LanaContext, string[]> = {
     "What does the Meridian contract say about renewal?",
     "How did our last WhatsApp broadcast do?",
     "Which sponsors are also members?",
-    "Are there other councils we can connect with?",
     "Summarise feedback from the soft launch",
   ],
   member: ["When is my next event?", "Do I owe anything?", "What’s included in my membership?", "What’s on this month?"],
@@ -86,9 +86,9 @@ export function askLana(raw: string, ctx: LanaContext, s: S): LanaAnswer {
 
 function admin(q: string, s: S): LanaAnswer {
   // Other councils / chambers (Lana network — a preview)
-  if (has(q, "council", "other chamber", "chambers", "network", "collaborat", "partner with other")) {
+  if (has(q, "council", "other chamber", "chambers", "network", "collaborat", "partner with other", "other partners", "help you connect", "help me connect")) {
     return {
-      text: "Yes. Through the Lana network, the Chamber could connect with other chambers and business councils that run on Lana — sharing event listings, co-hosting sessions and arranging introductions, without sharing any member data unless both sides agree. Based on your members’ sectors, three look like a good fit:",
+      text: "Through the Lana network, the Chamber can connect with other chambers and business councils that run on Lana — sharing event listings, co-hosting sessions and arranging introductions, without sharing any member data unless both sides agree. Based on your members’ sectors, three look like a good fit. How would you like me to help you connect?",
       blocks: [
         {
           kind: "table",
@@ -102,7 +102,7 @@ function admin(q: string, s: S): LanaAnswer {
         { kind: "actions", items: [{ label: "Request an introduction", toast: "Introduction request drafted — it goes out once you approve it" }, { label: "Share our next event", toast: "The launch evening is now visible to network partners" }] },
       ],
       sources: ["Lana network · preview", "Members & contacts"],
-      follow: ["Which sponsors are also members?", "What events happened last month?"],
+      follow: ["Which sponsors are also members?", "Are there other councils we can connect with?"],
     };
   }
 
