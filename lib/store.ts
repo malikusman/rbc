@@ -4,6 +4,10 @@ import { create } from "zustand";
 import { persist, createJSONStorage } from "zustand/middleware";
 import {
   APPLICATIONS,
+  APP_STAGES,
+  PIPELINE_STAGES,
+  type AppEvent,
+  type PipelineStage,
   INVOICES,
   POSTS,
   SPONSOR_THREAD,
@@ -25,6 +29,7 @@ import {
 } from "./data";
 import { rel, uid } from "./utils";
 import { SEED_DOCS, factsFor, guessKind, type KnowledgeDoc } from "./knowledge";
+import { roleById } from "./roles";
 
 export type Ticket = {
   id: string;
@@ -78,6 +83,7 @@ type State = {
   tickets: Ticket[];
   extraRegistrations: Record<string, number>;
   applications: Application[];
+  pipelineStages: PipelineStage[];
   resolvedDuplicates: string[];
   fixedIssues: string[];
   checkins: string[];
@@ -106,7 +112,13 @@ type State = {
   bookEvent: (eventId: string, qty: number) => { invoiceId?: string; ticketId?: string };
   payInvoice: (invoiceId: string, method: string) => void;
   settleEInvoice: (invoiceId: string) => void;
-  moveApplication: (id: string, stage: AppStage) => void;
+  moveApplication: (id: string, stage: AppStage, reason?: string) => void;
+  addAppNote: (id: string, stage: AppStage, text: string) => void;
+  setAppStatus: (id: string, status: "Active" | "On hold" | "Archived", reason?: string) => void;
+  addStage: (name: string, hint: string) => void;
+  updateStage: (id: AppStage, patch: Partial<Pick<PipelineStage, "name" | "hint" | "status">>) => void;
+  moveStage: (id: AppStage, dir: -1 | 1) => void;
+  deleteStage: (id: AppStage, moveTo: AppStage) => void;
   resolveDuplicate: (id: string) => void;
   fixIssue: (id: string) => void;
   toggleCheckin: (id: string) => void;
@@ -134,6 +146,20 @@ const SEED_BROADCASTS: Broadcast[] = [
   { id: "wa4", template: "sponsor_update", title: "Partner update: launch evening branding", body: "Your logo placements for the launch evening are confirmed. See the proofs in your partner portal:", audience: "Sponsors & partners", recipients: 26, delivered: 26, read: 24, replied: 7, booked: 0, time: rel(-6, 11, 0), eventId: "e1" },
 ];
 
+/** Seed a believable history for each demo application: created, then moved through each stage up to where it is now. */
+function seedHistory(a: (typeof APPLICATIONS)[number]): AppEvent[] {
+  const upto = APP_STAGES.indexOf(a.stage);
+  const start = +new Date(a.received);
+  const span = Math.max(1, Date.now() - start);
+  const people = ["Priya Nair", "Omar Al Shehhi", "Brooke Grant"];
+  const ev: AppEvent[] = [{ id: `${a.id}-c`, kind: "created", stage: "Interest", at: a.received, by: a.source === "Website" ? "Website form" : "Priya Nair", text: a.source === "Website" ? "Applied on the website" : "Registered interest" }];
+  for (let i = 1; i <= upto; i++) {
+    ev.push({ id: `${a.id}-m${i}`, kind: "moved", stage: APP_STAGES[i], from: APP_STAGES[i - 1], at: new Date(start + (span * i) / (upto + 1.5)).toISOString(), by: people[i % people.length] });
+  }
+  ev.push({ id: `${a.id}-n`, kind: "note", stage: a.stage, at: new Date(start + (span * (upto + 0.6)) / (upto + 1.5)).toISOString(), by: people[(upto + 1) % people.length], text: a.note });
+  return ev;
+}
+
 const initial = () => ({
   documents: SEED_DOCS.map((d) => ({ ...d })),
   companies: COMPANIES.map((c) => ({ ...c })),
@@ -141,7 +167,8 @@ const initial = () => ({
   invoices: INVOICES.map((i) => ({ ...i })),
   tickets: initialTickets,
   extraRegistrations: {} as Record<string, number>,
-  applications: APPLICATIONS.map((a) => ({ ...a })),
+  applications: APPLICATIONS.map((a) => ({ ...a, status: "Active" as const, history: seedHistory(a) })),
+  pipelineStages: PIPELINE_STAGES.map((x) => ({ ...x })),
   resolvedDuplicates: [] as string[],
   fixedIssues: [] as string[],
   checkins: ["a2", "a5", "a6"],
@@ -202,7 +229,25 @@ export const useStore = create<State>()(
         const id = uid("ap");
         set((s) => ({
           applications: [
-            { id, company: a.company, contact: a.contact, tier: a.tier, founding: true, stage: "Interest", received: new Date().toISOString(), note: a.note || `Applied on the website · ${a.sector}, ${a.emirate}`, source: "Website", email: a.email, sector: a.sector, emirate: a.emirate },
+            {
+              id,
+              company: a.company,
+              contact: a.contact,
+              tier: a.tier,
+              founding: true,
+              stage: s.pipelineStages.find((x) => x.status === "Active")?.id ?? "Interest",
+              received: new Date().toISOString(),
+              note: a.note || `Applied on the website · ${a.sector}, ${a.emirate}`,
+              source: "Website",
+              email: a.email,
+              sector: a.sector,
+              emirate: a.emirate,
+              status: "Active",
+              history: [
+                { id: uid("ev"), kind: "created", stage: s.pipelineStages.find((x) => x.status === "Active")?.id ?? "Interest", at: new Date().toISOString(), by: "Website form", text: "Applied on the website" },
+                { id: uid("ev"), kind: "note", stage: s.pipelineStages.find((x) => x.status === "Active")?.id ?? "Interest", at: new Date().toISOString(), by: a.contact, text: a.note || `${a.sector}, ${a.emirate}` },
+              ],
+            },
             ...s.applications,
           ],
         }));
@@ -343,13 +388,73 @@ export const useStore = create<State>()(
           invoices: s.invoices.map((i) => (i.id === invoiceId && i.einvoice === "Sent via Peppol" ? { ...i, einvoice: "Accepted" } : i)),
         })),
 
-      moveApplication: (id, stage) => {
+      moveApplication: (id, stage, reason) => {
         const app = get().applications.find((a) => a.id === id);
-        set((s) => ({ applications: s.applications.map((a) => (a.id === id ? { ...a, stage } : a)) }));
-        // A paid application becomes a member company in the CRM.
-        if (app && stage === "Paid" && !get().companies.some((c) => c.name === app.company)) {
+        if (!app || app.stage === stage) return;
+        const by = roleById(get().staffRole).person.name;
+        const order = get().pipelineStages.map((x) => x.id);
+        const back = order.indexOf(stage) < order.indexOf(app.stage);
+        const e: AppEvent = { id: uid("ev"), kind: "moved", stage, from: app.stage, at: new Date().toISOString(), by, text: reason || (back ? "Moved back" : undefined) };
+        set((s) => ({ applications: s.applications.map((a) => (a.id === id ? { ...a, stage, history: [...(a.history ?? []), e] } : a)) }));
+        // Reaching the final stage makes the applicant a member company in the CRM.
+        const final = get().pipelineStages.find((x) => x.final)?.id ?? "Paid";
+        if (stage === final && !get().companies.some((c) => c.name === app.company)) {
           get().addCompany({ name: app.company, tier: app.tier, founding: app.founding, sector: app.sector, emirate: app.emirate, owner: "Priya Nair" });
         }
+      },
+
+      addAppNote: (id, stage, text) => {
+        const by = roleById(get().staffRole).person.name;
+        set((s) => ({
+          applications: s.applications.map((a) =>
+            a.id === id ? { ...a, history: [...(a.history ?? []), { id: uid("ev"), kind: "note", stage, at: new Date().toISOString(), by, text }] } : a,
+          ),
+        }));
+      },
+
+      setAppStatus: (id, status, reason) => {
+        const by = roleById(get().staffRole).person.name;
+        set((s) => ({
+          applications: s.applications.map((a) => {
+            if (a.id !== id) return a;
+            const kind: AppEvent["kind"] = status === "On hold" ? "hold" : status === "Archived" ? "archived" : a.status === "Archived" ? "restored" : "resumed";
+            return { ...a, status, history: [...(a.history ?? []), { id: uid("ev"), kind, stage: a.stage, at: new Date().toISOString(), by, text: reason }] };
+          }),
+        }));
+      },
+
+      addStage: (name, hint) =>
+        set((s) => {
+          const st = [...s.pipelineStages];
+          const fi = st.findIndex((x) => x.final);
+          st.splice(fi < 0 ? st.length : fi, 0, { id: uid("stage"), name, hint, status: "Active" });
+          return { pipelineStages: st };
+        }),
+
+      updateStage: (id, patch) => set((s) => ({ pipelineStages: s.pipelineStages.map((x) => (x.id === id ? { ...x, ...patch } : x)) })),
+
+      moveStage: (id, dir) =>
+        set((s) => {
+          const st = [...s.pipelineStages];
+          const i = st.findIndex((x) => x.id === id);
+          const j = i + dir;
+          if (i < 0 || j < 0 || j >= st.length || st[i].final || st[j].final) return {};
+          [st[i], st[j]] = [st[j], st[i]];
+          return { pipelineStages: st };
+        }),
+
+      deleteStage: (id, moveTo) => {
+        const by = roleById(get().staffRole).person.name;
+        const st = get().pipelineStages.find((x) => x.id === id);
+        if (!st || st.final) return;
+        set((s) => ({
+          pipelineStages: s.pipelineStages.filter((x) => x.id !== id),
+          applications: s.applications.map((a) =>
+            a.stage === id
+              ? { ...a, stage: moveTo, history: [...(a.history ?? []), { id: uid("ev"), kind: "moved", stage: moveTo, from: id, at: new Date().toISOString(), by, text: `Stage “${st.name}” was removed` }] }
+              : a,
+          ),
+        }));
       },
 
       resolveDuplicate: (id) => set((s) => ({ resolvedDuplicates: [...s.resolvedDuplicates, id] })),
@@ -395,7 +500,7 @@ export const useStore = create<State>()(
     }),
     {
       name: "bcc-rak-demo",
-      version: 6,
+      version: 7,
       // When the demo data changes shape, start from fresh seed data instead of a stale copy.
       migrate: () => initial() as unknown as State,
       storage: createJSONStorage(() => localStorage),

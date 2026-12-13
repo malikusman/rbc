@@ -150,7 +150,7 @@ function Sidebar({ portal, onNavigate }: { portal: Portal; onNavigate?: () => vo
     .flatMap((g) => g.items)
     .filter((i) => isActive(pathname, i.href))
     .sort((x, y) => y.href.length - x.href.length)[0]?.href;
-  const openApps = useStore((s) => s.applications.filter((a) => a.stage !== "Paid").length);
+  const openApps = useStore((s) => s.applications.filter((a) => a.stage !== "Paid" && a.status !== "Archived").length);
   const openKyc = useStore((s) => s.kyc.filter((k) => k.status !== "Clear").length);
   const badgeFor = (it: NavItem) => (it.live === "applications" ? (openApps ? String(openApps) : undefined) : it.live === "kyc" ? (openKyc ? String(openKyc) : undefined) : it.badge);
 

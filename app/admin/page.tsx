@@ -8,12 +8,13 @@ import { AlertTriangle, ArrowUpRight, CalendarPlus, CreditCard, FileCheck2, Mega
 import { Avatar, Badge, Button, Card, CardHeader, CountUp, Item, ProgressBar, Sparkline, Stagger } from "@/components/ui";
 import { Donut, Funnel, StackedArea } from "@/components/charts";
 import { DateBlock } from "@/components/member";
-import { APP_STAGES, EVENTS, REVENUE, STAFF, invoiceTotal } from "@/lib/data";
+import { EVENTS, REVENUE, STAFF, invoiceTotal } from "@/lib/data";
 import { useStore } from "@/lib/store";
 import { aed, compactAed, daysFromNow, fmtTime, relLabel, rel } from "@/lib/utils";
 
 export default function AdminDashboard() {
   const apps = useStore((s) => s.applications);
+  const stages = useStore((s) => s.pipelineStages).filter((x) => x.status !== "Archived");
   const invoices = useStore((s) => s.invoices);
   const kyc = useStore((s) => s.kyc);
   const extra = useStore((s) => s.extraRegistrations);
@@ -239,7 +240,7 @@ export default function AdminDashboard() {
         <Card>
           <CardHeader eyebrow="Joining" title="Applications pipeline" action={<Link href="/admin/applications" className="text-[13px] font-medium text-navy hover:text-red">Board →</Link>} />
           <div className="px-6 pb-6">
-            <Funnel stages={APP_STAGES.map((s, i) => ({ label: s, value: apps.filter((a) => APP_STAGES.indexOf(a.stage) >= i).length }))} />
+            <Funnel stages={stages.map((s, i) => ({ label: s.name, value: apps.filter((a) => a.status !== "Archived" && stages.findIndex((x) => x.id === a.stage) >= i).length }))} />
             <div className="mt-5 rounded-xl bg-paper px-4 py-3 text-[12.5px] text-muted">
               Founding status closes at the launch evening — <span className="font-semibold text-navy">{apps.filter((a) => a.founding && a.stage !== "Paid").length} founding applications</span> still in progress.
             </div>

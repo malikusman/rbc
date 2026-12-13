@@ -113,7 +113,27 @@ export type Invoice = {
   kind: "Membership" | "Event" | "Sponsorship";
 };
 
-export type AppStage = "Interest" | "Intro call" | "KYC" | "Approved" | "Paid";
+/** A stage id. The five starting stages use their original names as ids, so "Paid" is always the final stage even if renamed. */
+export type AppStage = string;
+
+export type PipelineStage = {
+  id: AppStage;
+  name: string;
+  hint: string;
+  status: "Active" | "On hold" | "Archived";
+  /** The last stage: moving an application here makes it a member. It can be renamed but not removed. */
+  final?: boolean;
+};
+
+export type AppEvent = {
+  id: string;
+  kind: "created" | "moved" | "note" | "hold" | "resumed" | "archived" | "restored";
+  stage: AppStage;
+  from?: AppStage;
+  at: string;
+  by: string;
+  text?: string;
+};
 
 export type Application = {
   id: string;
@@ -129,6 +149,8 @@ export type Application = {
   email?: string;
   sector?: string;
   emirate?: string;
+  status?: "Active" | "On hold" | "Archived";
+  history?: AppEvent[];
 };
 
 export type KycCase = {
@@ -656,6 +678,14 @@ export const REVENUE = [
 /* ------------------------------------------------------------------ */
 
 export const APP_STAGES: AppStage[] = ["Interest", "Intro call", "KYC", "Approved", "Paid"];
+
+export const PIPELINE_STAGES: PipelineStage[] = [
+  { id: "Interest", name: "Interest", hint: "Registered on the website", status: "Active" },
+  { id: "Intro call", name: "Intro call", hint: "Short call with the team", status: "Active" },
+  { id: "KYC", name: "KYC", hint: "AML checks in progress", status: "Active" },
+  { id: "Approved", name: "Approved", hint: "Invoice and payment link sent", status: "Active" },
+  { id: "Paid", name: "Paid", hint: "Welcome pack sent", status: "Active", final: true },
+];
 
 export const APPLICATIONS: Application[] = [
   { id: "ap1", company: "Oakridge Capital", contact: "Edward Lyle", tier: "corporate", founding: true, stage: "Intro call", received: rel(-6), note: "Call booked via Calendly for Thursday 10:00" },

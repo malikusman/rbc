@@ -4,7 +4,7 @@
  * sponsors, documents). In production the same interface is backed by Lana's language
  * model with retrieval over the Chamber's data and ingested documents.
  */
-import { APP_STAGES, EVENTS, ME_MEMBER, ME_SPONSOR, TIERS, BENEFITS, eventById, eventRevenue, invoiceTotal, sponsorById, tierById, isMember, type ChamberEvent } from "./data";
+import { EVENTS, ME_MEMBER, ME_SPONSOR, TIERS, BENEFITS, eventById, eventRevenue, invoiceTotal, sponsorById, tierById, isMember, type ChamberEvent } from "./data";
 import { aed, daysFromNow, fmtDate, fmtTime, relLabel } from "./utils";
 import type { useStore } from "./store";
 
@@ -280,10 +280,10 @@ function admin(q: string, s: S): LanaAnswer {
 
   // Applications
   if (has(q, "application", "applied", "new member", "joining", "pipeline of members", "prospect")) {
-    const list = s.applications.filter((a) => a.stage !== "Paid");
+    const list = s.applications.filter((a) => a.stage !== "Paid" && a.status !== "Archived");
     return {
       text: `${list.length} applications are in progress. ${list.filter((a) => a.source === "Website").length} came in through the website.`,
-      blocks: [{ kind: "bars", items: APP_STAGES.map((st) => ({ label: st, value: s.applications.filter((a) => a.stage === st).length, display: String(s.applications.filter((a) => a.stage === st).length) })) }],
+      blocks: [{ kind: "bars", items: s.pipelineStages.filter((st) => st.status !== "Archived").map((st) => ({ label: st.name, value: s.applications.filter((a) => a.stage === st.id && a.status !== "Archived").length, display: String(s.applications.filter((a) => a.stage === st.id && a.status !== "Archived").length) })) }],
       sources: ["Applications"],
       follow: ["Any compliance cases I should look at?", "How many members do we have?"],
     };
